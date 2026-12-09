@@ -8,9 +8,7 @@
    <IGNORE>
     <item>/.gitignore</item>
     <item>/README.md</item>
-    <item>/*.docx</item>
-    <item>/*.csv</item>
-    <item>/*.json</item>
+    <item>/doc/</item>
    </IGNORE>
   </DATA>
  </asx:values>
