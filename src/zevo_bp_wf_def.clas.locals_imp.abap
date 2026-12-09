@@ -32,6 +32,11 @@ CLASS lhc_definition IMPLEMENTATION.
       ENDLOOP.
       DATA(ls_out) = zevo_cl_wf_runtime=>start_workflow(
         iv_workflow   = key-workflowdefid
+        iv_status     = key-objectstatus
+        iv_valid_from = key-validfrom
+        iv_valid_to   = key-validto
+        iv_seqnr      = key-sequencenumber
+        iv_subtype    = key-subtype
         iv_object_key = key-%param-businessobjkey
         iv_note       = key-%param-initiatornote
         it_elements   = lt_elements ).

@@ -3,6 +3,11 @@
 define root custom entity ZEVO_CE_WF_DEFINITION
 {
   key WorkflowDefId          : abap.char(12);
+  key ObjectStatus           : abap.char(1);
+  key ValidFrom              : abap.dats;
+  key ValidTo                : abap.dats;
+  key SequenceNumber         : abap.numc(3);
+  key Subtype                : abap.char(4);
       WorkflowName           : abap.char(80);
       BusinessObjType        : abap.char(32);
       EventName              : abap.char(32);

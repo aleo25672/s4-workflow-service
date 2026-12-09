@@ -66,6 +66,11 @@ CLASS zevo_cl_wf_runtime DEFINITION
     CLASS-METHODS start_workflow
       IMPORTING
         iv_workflow   TYPE string
+        iv_status     TYPE zevo_ce_wf_definition-objectstatus
+        iv_valid_from TYPE zevo_ce_wf_definition-validfrom
+        iv_valid_to   TYPE zevo_ce_wf_definition-validto
+        iv_seqnr      TYPE zevo_ce_wf_definition-sequencenumber
+        iv_subtype    TYPE zevo_ce_wf_definition-subtype
         iv_object_key TYPE string
         iv_note       TYPE string
         it_elements   TYPE tt_element
@@ -271,6 +276,16 @@ CLASS zevo_cl_wf_runtime DEFINITION
     CLASS-METHODS can_see
       IMPORTING iv_wiid TYPE sww_wiid
       RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS can_act
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS ensure_action
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rs_out) TYPE ty_outcome.
+    CLASS-METHODS state_filter
+      IMPORTING io_request TYPE REF TO if_rap_query_request
+      RETURNING VALUE(rt_states) TYPE swfartwista
+      RAISING zcx_zevo_wf.
     CLASS-METHODS dialog_user_ok
       IMPORTING iv_user TYPE string
       RETURNING VALUE(rv_yes) TYPE abap_bool.
@@ -287,7 +302,9 @@ CLASS zevo_cl_wf_runtime DEFINITION
       CHANGING ct_rows TYPE STANDARD TABLE OF zevo_ce_wf_definition
       RAISING  zcx_zevo_wf.
     CLASS-METHODS workitems
-      IMPORTING iv_power TYPE abap_bool
+      IMPORTING
+        iv_power  TYPE abap_bool
+        it_states TYPE swfartwista
       RETURNING VALUE(rt_rows) TYPE STANDARD TABLE OF zevo_ce_workitem WITH EMPTY KEY
       RAISING zcx_zevo_wf.
     CLASS-METHODS fill_decisions
@@ -493,22 +510,43 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         IF lv_option IS INITIAL.
           lv_option = 'EQ'.
         ENDIF.
-        IF lv_option <> 'EQ' AND lv_option <> 'NE'.
+        IF lv_option <> 'EQ' AND lv_option <> 'NE'
+           AND NOT ( lv_kind = 'D' AND ( lv_option = 'GE' OR lv_option = 'GT'
+                                      OR lv_option = 'LE' OR lv_option = 'LT'
+                                      OR lv_option = 'BT' ) ).
           RAISE EXCEPTION TYPE zcx_zevo_wf
             EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
         ENDIF.
         DATA(lv_low) = canon( iv_value = ls_range-low iv_kind = lv_kind ).
-        DATA(lv_eq) = xsdbool( lv_actual = lv_low ).
-        IF lv_option = 'NE'.
-          lv_eq = xsdbool( lv_eq = abap_false ).
-        ENDIF.
+        DATA(lv_high) = canon( iv_value = ls_range-high iv_kind = lv_kind ).
+        DATA(lv_match) = abap_false.
+        CASE lv_option.
+          WHEN 'EQ'.
+            lv_match = xsdbool( lv_actual = lv_low ).
+          WHEN 'NE'.
+            lv_match = xsdbool( lv_actual <> lv_low ).
+          WHEN 'GE'.
+            lv_match = xsdbool( lv_actual >= lv_low ).
+          WHEN 'GT'.
+            lv_match = xsdbool( lv_actual > lv_low ).
+          WHEN 'LE'.
+            lv_match = xsdbool( lv_actual <= lv_low ).
+          WHEN 'LT'.
+            lv_match = xsdbool( lv_actual < lv_low ).
+          WHEN 'BT'.
+            IF lv_high IS INITIAL.
+              RAISE EXCEPTION TYPE zcx_zevo_wf
+                EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+            ENDIF.
+            lv_match = xsdbool( lv_actual >= lv_low AND lv_actual <= lv_high ).
+        ENDCASE.
         IF to_upper( ls_range-sign ) = 'E'.
-          IF lv_eq = abap_true.
+          IF lv_match = abap_true.
             lv_exclude = abap_true.
           ENDIF.
         ELSE.
           lv_has_include = abap_true.
-          IF lv_eq = abap_true.
+          IF lv_match = abap_true.
             lv_include = abap_true.
           ENDIF.
         ENDIF.
@@ -707,6 +745,26 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD can_see.
+    DATA(ls_head) = header_of( iv_wiid ).
+    IF ls_head-wi_id IS INITIAL OR ls_head-wi_type <> 'W'.
+      RETURN.
+    ENDIF.
+    IF is_power( ) = abap_true.
+      rv_yes = abap_true.
+      RETURN.
+    ENDIF.
+    IF is_task( ) = abap_false.
+      RETURN.
+    ENDIF.
+    IF in_personal( iv_wiid ) = abap_true
+       OR to_upper( condense( |{ ls_head-wi_aagent }| ) ) = sy-uname.
+      rv_yes = abap_true.
+      RETURN.
+    ENDIF.
+    rv_yes = xsdbool( agent_of( iv_wiid ) = sy-uname ).
+  ENDMETHOD.
+
+  METHOD can_act.
     IF is_power( ) = abap_true.
       DATA(ls_head) = header_of( iv_wiid ).
       rv_yes = xsdbool( ls_head-wi_id IS NOT INITIAL AND open_status( ls_head-wi_stat ) = abap_true ).
@@ -716,6 +774,48 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RETURN.
     ENDIF.
     rv_yes = in_personal( iv_wiid ).
+  ENDMETHOD.
+
+  METHOD ensure_action.
+    rs_out-ok = abap_true.
+    IF can_see( iv_wiid ) = abap_false.
+      rs_out = fail( iv_msgno = '002' iv_v1 = |{ iv_wiid }| ).
+      RETURN.
+    ENDIF.
+    IF can_act( iv_wiid ) = abap_false.
+      rs_out = fail( iv_msgno = '008' iv_v1 = |{ iv_wiid }| ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD state_filter.
+    DATA(lt_named) = filters_of( io_request ).
+    READ TABLE lt_named INTO DATA(ls_status) WITH KEY name = 'STATUS'.
+    DATA(lv_specific) = abap_false.
+    IF sy-subrc = 0.
+      lv_specific = abap_true.
+      LOOP AT ls_status-range INTO DATA(ls_range).
+        DATA(lv_option) = to_upper( ls_range-option ).
+        IF lv_option IS INITIAL.
+          lv_option = 'EQ'.
+        ENDIF.
+        IF to_upper( ls_range-sign ) = 'E' OR lv_option <> 'EQ'.
+          lv_specific = abap_false.
+          EXIT.
+        ENDIF.
+        APPEND VALUE #( sign = 'I' option = 'EQ' low = to_upper( condense( ls_range-low ) ) ) TO rt_states.
+      ENDLOOP.
+    ENDIF.
+    IF lv_specific = abap_false OR rt_states IS INITIAL.
+      CLEAR rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'WAITING' ) TO rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'READY' ) TO rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'SELECTED' ) TO rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'STARTED' ) TO rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'COMMITTED' ) TO rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'COMPLETED' ) TO rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'ERROR' ) TO rt_states.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'CANCELLED' ) TO rt_states.
+    ENDIF.
   ENDMETHOD.
 
   METHOD dialog_user_ok.
@@ -807,28 +907,44 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD definitions.
-    SELECT otype, objid, stext, langu
+    SELECT otype, objid, stext, langu, istat, begda, endda, seqnr, subty
       FROM hrp1000
       WHERE plvar = '01'
         AND otype = 'WS'
         AND infty = '1000'
-        AND istat = '1'
-        AND begda <= @sy-datum
-        AND endda >= @sy-datum
         AND langu IN ( @sy-langu, 'E' )
       INTO TABLE @DATA(lt_hrp).
 
     TYPES:
       BEGIN OF ty_text,
         objid TYPE hrp1000-objid,
+        istat TYPE hrp1000-istat,
+        begda TYPE hrp1000-begda,
+        endda TYPE hrp1000-endda,
+        seqnr TYPE hrp1000-seqnr,
+        subty TYPE hrp1000-subty,
         langu TYPE sy-langu,
         stext TYPE hrp1000-stext,
       END OF ty_text.
-    DATA lt_text TYPE HASHED TABLE OF ty_text WITH UNIQUE KEY objid.
+    DATA lt_text TYPE HASHED TABLE OF ty_text WITH UNIQUE KEY objid istat begda endda seqnr subty.
     LOOP AT lt_hrp INTO DATA(ls_hrp).
-      READ TABLE lt_text ASSIGNING FIELD-SYMBOL(<text>) WITH TABLE KEY objid = ls_hrp-objid.
+      READ TABLE lt_text ASSIGNING FIELD-SYMBOL(<text>)
+        WITH TABLE KEY objid = ls_hrp-objid
+                       istat = ls_hrp-istat
+                       begda = ls_hrp-begda
+                       endda = ls_hrp-endda
+                       seqnr = ls_hrp-seqnr
+                       subty = ls_hrp-subty.
       IF sy-subrc <> 0.
-        INSERT VALUE ty_text( objid = ls_hrp-objid langu = ls_hrp-langu stext = ls_hrp-stext ) INTO TABLE lt_text.
+        INSERT VALUE ty_text(
+          objid = ls_hrp-objid
+          istat = ls_hrp-istat
+          begda = ls_hrp-begda
+          endda = ls_hrp-endda
+          seqnr = ls_hrp-seqnr
+          subty = ls_hrp-subty
+          langu = ls_hrp-langu
+          stext = ls_hrp-stext ) INTO TABLE lt_text.
       ELSEIF ls_hrp-langu = sy-langu OR ( <text>-langu <> sy-langu AND ls_hrp-langu = 'E' ).
         <text>-langu = ls_hrp-langu.
         <text>-stext = ls_hrp-stext.
@@ -851,6 +967,11 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       DATA(lv_wf) = condense( |WS{ ls_text-objid }| ).
       DATA(ls_row) = VALUE zevo_ce_wf_definition(
         workflowdefid = lv_wf
+        objectstatus = ls_text-istat
+        validfrom = ls_text-begda
+        validto = ls_text-endda
+        sequencenumber = ls_text-seqnr
+        subtype = ls_text-subty
         workflowname = ls_text-stext ).
       READ TABLE lt_link INTO DATA(ls_link) WITH TABLE KEY wf = lv_wf.
       IF sy-subrc = 0.
@@ -861,10 +982,14 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       IF ls_row-isflexibleworkflow = abap_true.
         ls_row-scenarioid = lv_wf.
       ENDIF.
-      IF line_exists( lt_link[ wf = lv_wf ] ) OR ls_row-isflexibleworkflow = abap_true.
-        ls_row-istechnicallystartable = abap_false.
-      ELSE.
+      IF ls_row-objectstatus = '1'
+         AND ls_row-validfrom <= sy-datum
+         AND ls_row-validto >= sy-datum
+         AND NOT line_exists( lt_link[ wf = lv_wf ] )
+         AND ls_row-isflexibleworkflow = abap_false.
         ls_row-istechnicallystartable = abap_true.
+      ELSE.
+        ls_row-istechnicallystartable = abap_false.
       ENDIF.
       APPEND ls_row TO rt_rows.
     ENDLOOP.
@@ -1057,42 +1182,31 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
 
   METHOD workitems.
     DATA lt_id TYPE STANDARD TABLE OF sww_wiid.
-    IF iv_power = abap_true.
-      DATA lt_type TYPE swfartwitp.
-      DATA lt_state TYPE swfartwista.
-      DATA lt_open TYPE STANDARD TABLE OF swr_wihdr.
-      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
-      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'READY' ) TO lt_state.
-      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'SELECTED' ) TO lt_state.
-      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'STARTED' ) TO lt_state.
-      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'ERROR' ) TO lt_state.
-      CALL FUNCTION 'SWI_QUERY_WORKITEMS'
-        EXPORTING
-          language = sy-langu
-          user = space
-          wi_type_filter = lt_type
-          wi_state_filter = lt_state
-        TABLES
-          worklist = lt_open
-        EXCEPTIONS
-          OTHERS = 1.
-      IF sy-subrc <> 0.
-        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
-      ENDIF.
-      LOOP AT lt_open INTO DATA(ls_open).
-        APPEND ls_open-wi_id TO lt_id.
-      ENDLOOP.
-    ELSE.
-      load_personal( ).
-      LOOP AT mt_personal INTO DATA(lv_id).
-        APPEND lv_id TO lt_id.
-      ENDLOOP.
+    DATA lt_type TYPE swfartwitp.
+    DATA lt_open TYPE STANDARD TABLE OF swr_wihdr.
+    DATA(lv_user) = COND syuname( WHEN iv_power = abap_true THEN space ELSE sy-uname ).
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
+    CALL FUNCTION 'SWI_QUERY_WORKITEMS'
+      EXPORTING
+        language = sy-langu
+        user = lv_user
+        wi_type_filter = lt_type
+        wi_state_filter = it_states
+      TABLES
+        worklist = lt_open
+      EXCEPTIONS
+        OTHERS = 1.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
     ENDIF.
+    LOOP AT lt_open INTO DATA(ls_open).
+      APPEND ls_open-wi_id TO lt_id.
+    ENDLOOP.
 
     GET TIME STAMP FIELD DATA(lv_now).
     LOOP AT lt_id INTO DATA(lv_wi).
       DATA(ls_head) = header_of( lv_wi ).
-      IF ls_head-wi_id IS INITIAL OR open_status( ls_head-wi_stat ) = abap_false.
+      IF ls_head-wi_id IS INITIAL OR ls_head-wi_type <> 'W'.
         CONTINUE.
       ENDIF.
       objects_of( EXPORTING iv_wiid = lv_wi IMPORTING ev_type = DATA(lv_type) ev_key = DATA(lv_key) ).
@@ -1206,7 +1320,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     apply_query(
       EXPORTING io_request = io_request
-                it_allowed = VALUE #( ( `WORKFLOWDEFID` ) ( `WORKFLOWNAME` ) ( `BUSINESSOBJTYPE` ) ( `EVENTNAME` )
+                it_allowed = VALUE #( ( `WORKFLOWDEFID` ) ( `OBJECTSTATUS` ) ( `VALIDFROM` ) ( `VALIDTO` )
+                                      ( `SEQUENCENUMBER` ) ( `SUBTYPE` ) ( `WORKFLOWNAME` ) ( `BUSINESSOBJTYPE` ) ( `EVENTNAME` )
                                       ( `ISFLEXIBLEWORKFLOW` ) ( `SCENARIOID` ) ( `ISTECHNICALLYSTARTABLE` )
                                       ( `ACTIVEINBOXCOUNT` ) ( `READYCOUNT` ) ( `SELECTEDCOUNT` ) ( `STARTEDCOUNT` ) ( `ERRORCOUNT` ) )
       IMPORTING ev_skip = DATA(lv_skip) ev_top = DATA(lv_top)
@@ -1219,7 +1334,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   METHOD select_workitems.
     reset( ).
     require( ).
-    DATA(lt_rows) = workitems( is_power( ) ).
+    DATA(lt_rows) = workitems( iv_power = is_power( ) it_states = state_filter( io_request ) ).
     apply_query(
       EXPORTING io_request = io_request
                 it_allowed = VALUE #( ( `WORKITEMID` ) ( `WORKFLOWDEFID` ) ( `TASKID` ) ( `STATUS` )
@@ -1399,7 +1514,13 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     DATA(lv_wf) = to_upper( condense( iv_workflow ) ).
     DATA(lt_def) = definitions( ).
-    READ TABLE lt_def INTO DATA(ls_def) WITH KEY workflowdefid = lv_wf.
+    READ TABLE lt_def INTO DATA(ls_def) WITH KEY
+      workflowdefid = lv_wf
+      objectstatus = iv_status
+      validfrom = iv_valid_from
+      validto = iv_valid_to
+      sequencenumber = iv_seqnr
+      subtype = iv_subtype.
     IF sy-subrc <> 0 OR ls_def-istechnicallystartable = abap_false.
       log_event( iv_code = 'START_REJECT' iv_id = lv_wf ).
       rs_out = fail( iv_msgno = '003' iv_v1 = lv_wf ).
@@ -1455,8 +1576,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   METHOD complete_decision.
     reset( ).
     DATA(lv_id) = as_wiid( iv_wiid ).
-    IF can_see( lv_id ) = abap_false.
-      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+    rs_out = ensure_action( lv_id ).
+    IF rs_out-ok = abap_false.
       RETURN.
     ENDIF.
     DATA(ls_head) = header_of( lv_id ).
@@ -1504,8 +1625,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   METHOD reserve_workitem.
     reset( ).
     DATA(lv_id) = as_wiid( iv_wiid ).
-    IF can_see( lv_id ) = abap_false.
-      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+    rs_out = ensure_action( lv_id ).
+    IF rs_out-ok = abap_false.
       RETURN.
     ENDIF.
     IF header_of( lv_id )-wi_stat <> 'READY'.
@@ -1530,8 +1651,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   METHOD put_back_workitem.
     reset( ).
     DATA(lv_id) = as_wiid( iv_wiid ).
-    IF can_see( lv_id ) = abap_false.
-      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+    rs_out = ensure_action( lv_id ).
+    IF rs_out-ok = abap_false.
       RETURN.
     ENDIF.
     IF header_of( lv_id )-wi_stat <> 'SELECTED'.
@@ -1556,8 +1677,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   METHOD forward_workitem.
     reset( ).
     DATA(lv_id) = as_wiid( iv_wiid ).
-    IF can_see( lv_id ) = abap_false.
-      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+    rs_out = ensure_action( lv_id ).
+    IF rs_out-ok = abap_false.
       RETURN.
     ENDIF.
     DATA(ls_head) = header_of( lv_id ).
