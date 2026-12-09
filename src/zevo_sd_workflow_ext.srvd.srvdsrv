@@ -1,0 +1,6 @@
+@EndUserText.label: 'ZEVO workflow API'
+define service ZEVO_SD_WORKFLOW_EXT {
+  expose ZEVO_CE_WF_DEFINITION as WorkflowDefinitions;
+  expose ZEVO_CE_WORKITEM      as Workitems;
+  expose ZEVO_CE_SUBSTITUTION  as Substitutions;
+}

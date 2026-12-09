@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_SRVB" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <SRVB>
+    <NAME>ZEVO_SB_WORKFLOW_V4</NAME>
+    <TYPE>SRVB/SVB</TYPE>
+    <DESCRIPTION>ZEVO workflow OData V4 API</DESCRIPTION>
+    <MASTER_LANGUAGE>EN</MASTER_LANGUAGE>
+    <LANGUAGE>EN</LANGUAGE>
+   </SRVB>
+   <SERVICES>
+    <item>
+     <NAME>ZEVO_SB_WORKFLOW_V4</NAME>
+     <VERSION>0001</VERSION>
+     <SERVICE_NAME>ZEVO_SD_WORKFLOW_EXT</SERVICE_NAME>
+     <SERVICE_VERSION>0001</SERVICE_VERSION>
+     <BINDING_TYPE>ODATA</BINDING_TYPE>
+     <BINDING_VERSION>V4</BINDING_VERSION>
+     <SERVICE_TYPE>A2X</SERVICE_TYPE>
+    </item>
+   </SERVICES>
+  </asx:values>
+ </asx:abap>
+</abapGit>

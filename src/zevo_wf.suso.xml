@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_SUSO" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <TOBJ>
+    <TOBJ>
+     <OBJCT>ZEVO_WF</OBJCT>
+     <FIEL1>ZEVO_ACT</FIEL1>
+     <OCLSS>ZEVO</OCLSS>
+     <ACTIV>A</ACTIV>
+    </TOBJ>
+   </TOBJ>
+   <TOBJT>
+    <TOBJT>
+     <LANGU>E</LANGU>
+     <OBJECT>ZEVO_WF</OBJECT>
+     <TTEXT>ZEVO workflow service activity</TTEXT>
+    </TOBJT>
+   </TOBJT>
+  </asx:values>
+ </asx:abap>
+</abapGit>

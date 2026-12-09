@@ -1,0 +1,9 @@
+CLASS zevo_bp_workitem DEFINITION
+  PUBLIC
+  ABSTRACT
+  FINAL
+  FOR BEHAVIOR OF zevo_ce_workitem.
+ENDCLASS.
+
+CLASS zevo_bp_workitem IMPLEMENTATION.
+ENDCLASS.

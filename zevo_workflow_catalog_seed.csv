@@ -1,0 +1,22 @@
+system_id,workflow_def_id,semantic_code,display_name,business_area,business_obj_type,is_flexible_workflow,scenario_id,allow_api_start,trigger_mechanism,container_schema,next_system_step
+S4H_PROD,WS00800238,PO_APPROVAL,Purchase Order Approval,MM-PUR,BUS2012,True,WS00800238,False,Event-driven (MM Release / Flexible Workflow),,
+S4H_PROD,WS20000075,PO_RELEASE_CLASSIC,Purchase Order Release (Classic),MM-PUR,BUS2012,False,,False,Event-driven (BUS2012.RELEASESTEPCREATED),,
+S4H_PROD,WS02000458,PR_APPROVAL_HDR,Purchase Requisition Approval (Header),MM-PUR,BUS2105,True,WS02000458,False,Event-driven (Flexible Workflow),,
+S4H_PROD,WS02000471,PR_APPROVAL_ITEM,Purchase Requisition Approval (Item),MM-PUR,BUS2105,True,WS02000471,False,Event-driven (Flexible Workflow),,
+S4H_PROD,WS20000077,PR_RELEASE_CLASSIC,Purchase Requisition Release (Classic),MM-PUR,BUS2105,False,,False,Event-driven (BUS2105.RELEASESTEPCREATED),,
+S4H_PROD,WS00800304,PUR_CONTRACT_APPR,Purchase Contract Approval,MM-PUR,BUS2014,True,WS00800304,False,Event-driven (Flexible Workflow),,
+S4H_PROD,WS00800305,SCHED_AGRMNT_APPR,Scheduling Agreement Approval,MM-PUR,BUS2013,True,WS00800305,False,Event-driven (Flexible Workflow),,
+S4H_PROD,WS00800321,SES_APPROVAL,Service Entry Sheet Approval,MM-SRV,BUS2091,True,WS00800321,False,Event-driven (Flexible Workflow),,
+S4H_PROD,WS00800193,SUPPLIER_QTN_APPR,Supplier Quotation Approval,MM-PUR,BUS2010,True,WS00800193,False,Event-driven (Flexible Workflow),,
+S4H_PROD,WS02000006,SALES_PRICING,Sales Order & Pricing Approval,SD-SLS,BUS2032,True,WS02000006,False,Event-driven (SD Approval Relevance),,
+S4H_PROD,WS02000447,SALES_QUOTE_APPR,Sales Quotation & Discount Approval,SD-SLS,BUS2031,True,WS02000447,False,Event-driven (SD Approval Relevance),,
+S4H_PROD,WS02000029,CREDIT_MEMO_APPR,Credit Memo Request Approval,SD-SLS,BUS2094,True,WS02000029,False,Event-driven (SD Approval Relevance),,
+S4H_PROD,WS01800202,DEBIT_MEMO_APPR,Debit Memo Request Approval,SD-SLS,BUS2096,True,WS01800202,False,Event-driven (SD Approval Relevance),,
+S4H_PROD,WS02000084,CUST_RETURN_APPR,Customer Return Approval,SD-SLS,BUS2102,True,WS02000084,False,Event-driven (SD Approval Relevance),,
+S4H_PROD,WS01800145,SALES_CONTRACT_APPR,Sales Contract Approval,SD-SLS,BUS2034,True,WS01800145,False,Event-driven (SD Approval Relevance),,
+S4H_PROD,WS00800251,SUPPLIER_INV_BLOCK,Blocked Supplier Invoice Approval,FI-AP,BUS2081,True,WS00800251,False,Event-driven (MM-IV Block),,
+S4H_PROD,WS00800303,SUPPLIER_INV_PARK,Parked Supplier Invoice Approval,FI-AP,BUS2081,True,WS00800303,False,Event-driven (Parked Invoice),,
+S4H_PROD,WS02800046,JOURNAL_ENTRY_APPR,General Journal Entry Verification,FI-GL,FINS_JOURNAL,True,WS02800046,False,Event-driven (Fiori F2720),,
+S4H_PROD,WS10000051,FI_PARKED_DOC_APPR,Parked FI Document Release (Classic),FI-GL,FIPP,False,,False,Event-driven (FIPP.CREATED),,
+S4H_PROD,WS90000010,PRICE_LIST_CUSTOM,Custom Price List / Condition Approval,SD-MD,ZCOND_REC,False,,True,API-initiated (StartWorkflow),"{""CONDITION_TABLE"": ""string"", ""VALID_FROM"": ""date"", ""APPROVER_LEVEL"": ""string""}",CRM_PRICE_SYNC
+S4H_PROD,WS90000001,ADHOC_CROSS_SYS_APPR,Cross-System Ad-Hoc Approval,CROSS-SYS,ZEXT_REQ,False,,True,API-initiated (StartWorkflow),"{""EXTERNAL_REQ_ID"": ""string"", ""REQUEST_AMOUNT"": ""decimal"", ""CURRENCY"": ""string""}",EXT_ORCHESTRATOR_CALLBACK

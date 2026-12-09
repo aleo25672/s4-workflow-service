@@ -1,0 +1,12 @@
+unmanaged implementation in class zevo_bp_workitem unique;
+strict ( 2 );
+
+define behavior for ZEVO_CE_WORKITEM alias Workitem
+lock master
+authorization master ( instance )
+{
+  action CompleteDecision parameter ZEVO_A_DECISION_IN result [1] ZEVO_A_ACTION_OUT;
+  action ReserveWorkitem result [1] ZEVO_A_ACTION_OUT;
+  action PutBackWorkitem result [1] ZEVO_A_ACTION_OUT;
+  action ForwardWorkitem parameter ZEVO_A_FORWARD_IN result [1] ZEVO_A_ACTION_OUT;
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_BDEF" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <BDEF>
+    <NAME>ZEVO_CE_WORKITEM</NAME>
+    <TYPE>BDEF/BDO</TYPE>
+    <EXPOSURE>2</EXPOSURE>
+    <SOURCE_TYPE>C</SOURCE_TYPE>
+    <DESCRIPTION>Work item behavior</DESCRIPTION>
+    <MASTER_LANGUAGE>EN</MASTER_LANGUAGE>
+    <LANGUAGE>EN</LANGUAGE>
+   </BDEF>
+  </asx:values>
+ </asx:abap>
+</abapGit>

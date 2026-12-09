@@ -1,0 +1,10 @@
+unmanaged implementation in class zevo_bp_substitution unique;
+strict ( 2 );
+
+define behavior for ZEVO_CE_SUBSTITUTION alias Substitution
+lock master
+authorization master ( instance )
+{
+  create;
+  delete;
+}

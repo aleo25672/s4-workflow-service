@@ -1,0 +1,9 @@
+unmanaged implementation in class zevo_bp_wf_def unique;
+strict ( 2 );
+
+define behavior for ZEVO_CE_WF_DEFINITION alias WorkflowDefinition
+lock master
+authorization master ( instance )
+{
+  action StartWorkflow parameter ZEVO_A_START_WF_IN result [1] ZEVO_A_START_WF_OUT;
+}

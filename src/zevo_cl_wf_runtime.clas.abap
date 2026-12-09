@@ -1,0 +1,1724 @@
+CLASS zevo_cl_wf_runtime DEFINITION
+  PUBLIC
+  FINAL
+  CREATE PRIVATE.
+
+  PUBLIC SECTION.
+    TYPES:
+      BEGIN OF ty_element,
+        name  TYPE string,
+        value TYPE string,
+      END OF ty_element,
+      tt_element TYPE STANDARD TABLE OF ty_element WITH EMPTY KEY,
+      BEGIN OF ty_outcome,
+        ok      TYPE abap_bool,
+        msgid   TYPE symsgid,
+        msgno   TYPE symsgno,
+        msgv1   TYPE symsgv,
+        msgv2   TYPE symsgv,
+        message TYPE c LENGTH 220,
+        wiid    TYPE sww_wiid,
+      END OF ty_outcome.
+
+    CLASS-METHODS select_definitions
+      IMPORTING
+        io_request  TYPE REF TO if_rap_query_request
+        io_response TYPE REF TO if_rap_query_response
+      RAISING
+        cx_rap_query_provider.
+
+    CLASS-METHODS select_workitems
+      IMPORTING
+        io_request  TYPE REF TO if_rap_query_request
+        io_response TYPE REF TO if_rap_query_response
+      RAISING
+        cx_rap_query_provider.
+
+    CLASS-METHODS select_container
+      IMPORTING
+        io_request  TYPE REF TO if_rap_query_request
+        io_response TYPE REF TO if_rap_query_response
+      RAISING
+        cx_rap_query_provider.
+
+    CLASS-METHODS select_attachments
+      IMPORTING
+        io_request  TYPE REF TO if_rap_query_request
+        io_response TYPE REF TO if_rap_query_response
+      RAISING
+        cx_rap_query_provider.
+
+    CLASS-METHODS select_substitutions
+      IMPORTING
+        io_request  TYPE REF TO if_rap_query_request
+        io_response TYPE REF TO if_rap_query_response
+      RAISING
+        cx_rap_query_provider.
+
+    CLASS-METHODS can_attempt_action
+      RETURNING
+        VALUE(rv_yes) TYPE abap_bool.
+
+    CLASS-METHODS can_attempt_start
+      RETURNING
+        VALUE(rv_yes) TYPE abap_bool.
+
+    CLASS-METHODS start_workflow
+      IMPORTING
+        iv_workflow   TYPE string
+        iv_object_key TYPE string
+        iv_note       TYPE string
+        it_elements   TYPE tt_element
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+
+    CLASS-METHODS complete_decision
+      IMPORTING
+        iv_wiid TYPE string
+        iv_key  TYPE string
+        iv_note TYPE string
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+
+    CLASS-METHODS reserve_workitem
+      IMPORTING
+        iv_wiid       TYPE string
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+
+    CLASS-METHODS put_back_workitem
+      IMPORTING
+        iv_wiid       TYPE string
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+
+    CLASS-METHODS forward_workitem
+      IMPORTING
+        iv_wiid   TYPE string
+        iv_target TYPE string
+        iv_note   TYPE string
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+
+    CLASS-METHODS create_substitution
+      IMPORTING
+        iv_substitute TYPE string
+        iv_profile    TYPE string
+        iv_valid_from TYPE dats
+        iv_valid_to   TYPE dats
+        iv_active     TYPE abap_bool
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+
+    CLASS-METHODS delete_substitution
+      IMPORTING
+        iv_substitute TYPE string
+        iv_profile    TYPE string
+        iv_valid_from TYPE dats
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+
+    " RAP builds the action result before the save phase, so the WAPI call
+    " that must return a work item id runs in the action with DO_COMMIT space.
+    " on_save is the only place that may later own that call.
+    CLASS-METHODS on_save.
+
+  PRIVATE SECTION.
+    TYPES:
+      BEGIN OF ty_range,
+        sign   TYPE c LENGTH 1,
+        option TYPE c LENGTH 2,
+        low    TYPE string,
+        high   TYPE string,
+      END OF ty_range,
+      tt_range TYPE STANDARD TABLE OF ty_range WITH EMPTY KEY,
+      BEGIN OF ty_named,
+        name  TYPE string,
+        range TYPE tt_range,
+      END OF ty_named,
+      tt_named TYPE STANDARD TABLE OF ty_named WITH EMPTY KEY,
+      tt_names TYPE STANDARD TABLE OF string WITH EMPTY KEY,
+      BEGIN OF ty_link,
+        wf    TYPE string,
+        obj   TYPE string,
+        event TYPE string,
+      END OF ty_link,
+      BEGIN OF ty_count,
+        wf       TYPE string,
+        ready    TYPE i,
+        selected TYPE i,
+        started  TYPE i,
+        error    TYPE i,
+        mine     TYPE i,
+      END OF ty_count,
+      tt_wiid TYPE HASHED TABLE OF sww_wiid WITH UNIQUE KEY table_line.
+
+    CONSTANTS:
+      c_max_top   TYPE i VALUE 100,
+      c_max_value TYPE i VALUE 255,
+      c_max_note  TYPE i VALUE 2000.
+
+    CLASS-DATA mt_personal TYPE tt_wiid.
+    CLASS-DATA mv_personal TYPE abap_bool.
+    CLASS-DATA mt_header TYPE HASHED TABLE OF swwwihead WITH UNIQUE KEY wi_id.
+    CLASS-DATA mv_flex_ready TYPE abap_bool.
+    CLASS-DATA mv_flex_tab TYPE string.
+    CLASS-DATA mv_flex_col TYPE string.
+
+    CLASS-METHODS reset.
+    CLASS-METHODS is_power
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS is_task
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS require
+      IMPORTING iv_power TYPE abap_bool DEFAULT abap_false
+      RAISING   zcx_zevo_wf.
+    CLASS-METHODS log_event
+      IMPORTING
+        iv_code TYPE string
+        iv_id   TYPE string.
+    CLASS-METHODS fail
+      IMPORTING
+        iv_msgno      TYPE symsgno
+        iv_v1         TYPE string OPTIONAL
+        iv_v2         TYPE string OPTIONAL
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+    CLASS-METHODS done
+      IMPORTING
+        iv_msgno      TYPE symsgno
+        iv_v1         TYPE string OPTIONAL
+        iv_wiid       TYPE sww_wiid OPTIONAL
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+    CLASS-METHODS names
+      IMPORTING
+        it_names      TYPE tt_names
+      RETURNING
+        VALUE(rt_out) TYPE tt_names.
+    CLASS-METHODS filters_of
+      IMPORTING
+        io_request     TYPE REF TO if_rap_query_request
+      RETURNING
+        VALUE(rt_out)  TYPE tt_named
+      RAISING
+        zcx_zevo_wf.
+    CLASS-METHODS apply_query
+      IMPORTING
+        io_request TYPE REF TO if_rap_query_request
+        it_allowed TYPE tt_names
+      EXPORTING
+        ev_skip    TYPE i
+        ev_top     TYPE i
+      CHANGING
+        ct_rows    TYPE STANDARD TABLE
+      RAISING
+        zcx_zevo_wf.
+    CLASS-METHODS slice
+      IMPORTING
+        iv_skip TYPE i
+        iv_top  TYPE i
+      CHANGING
+        ct_rows TYPE STANDARD TABLE.
+    CLASS-METHODS field_used
+      IMPORTING
+        iv_name       TYPE string
+        io_request    TYPE REF TO if_rap_query_request
+      RETURNING
+        VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS requested
+      IMPORTING
+        iv_name       TYPE string
+        io_request    TYPE REF TO if_rap_query_request
+      RETURNING
+        VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS canon
+      IMPORTING
+        iv_value      TYPE string
+        iv_kind       TYPE c
+      RETURNING
+        VALUE(rv_out) TYPE string.
+    CLASS-METHODS keep_row
+      IMPORTING
+        is_row        TYPE any
+        it_filters    TYPE tt_named
+      RETURNING
+        VALUE(rv_yes) TYPE abap_bool
+      RAISING
+        zcx_zevo_wf.
+    CLASS-METHODS load_personal.
+    CLASS-METHODS in_personal
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS header_of
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rs_head) TYPE swwwihead.
+    CLASS-METHODS workflow_of
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rv_wf) TYPE string.
+    CLASS-METHODS as_wiid
+      IMPORTING iv_raw TYPE string
+      RETURNING VALUE(rv_id) TYPE sww_wiid.
+    CLASS-METHODS as_stamp
+      IMPORTING
+        iv_date TYPE dats
+        iv_time TYPE t
+      RETURNING
+        VALUE(rv_stamp) TYPE timestampl.
+    CLASS-METHODS open_status
+      IMPORTING iv_status TYPE string
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS can_see
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS dialog_user_ok
+      IMPORTING iv_user TYPE string
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS element_allowed
+      IMPORTING iv_name TYPE string
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS is_flexible
+      IMPORTING iv_wf TYPE string
+      RETURNING VALUE(rv_yes) TYPE abap_bool.
+    CLASS-METHODS probe_flexible.
+    CLASS-METHODS definitions
+      RETURNING VALUE(rt_rows) TYPE STANDARD TABLE OF zevo_ce_wf_definition WITH EMPTY KEY.
+    CLASS-METHODS count_into
+      CHANGING ct_rows TYPE STANDARD TABLE OF zevo_ce_wf_definition
+      RAISING  zcx_zevo_wf.
+    CLASS-METHODS workitems
+      IMPORTING iv_power TYPE abap_bool
+      RETURNING VALUE(rt_rows) TYPE STANDARD TABLE OF zevo_ce_workitem WITH EMPTY KEY
+      RAISING zcx_zevo_wf.
+    CLASS-METHODS fill_decisions
+      CHANGING ct_rows TYPE STANDARD TABLE OF zevo_ce_workitem.
+    CLASS-METHODS objects_of
+      IMPORTING iv_wiid TYPE sww_wiid
+      EXPORTING ev_type TYPE string
+                ev_key  TYPE string.
+    CLASS-METHODS agent_of
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rv_user) TYPE string.
+    CLASS-METHODS decision_json
+      IMPORTING iv_wiid TYPE sww_wiid
+      RETURNING VALUE(rv_json) TYPE string.
+    CLASS-METHODS json_escape
+      IMPORTING iv_text TYPE string
+      RETURNING VALUE(rv_text) TYPE string.
+    CLASS-METHODS wapi_failed
+      IMPORTING
+        it_msg        TYPE ANY TABLE
+        iv_rc         TYPE i
+      RETURNING
+        VALUE(rs_out) TYPE ty_outcome.
+    CLASS-METHODS add_note
+      IMPORTING
+        iv_wiid TYPE sww_wiid
+        iv_name TYPE string
+        iv_note TYPE string
+      RETURNING
+        VALUE(rv_ok) TYPE abap_bool.
+    CLASS-METHODS note_lines
+      IMPORTING iv_note TYPE string
+      RETURNING VALUE(rt_lines) TYPE soli_tab.
+    CLASS-METHODS power_touch
+      IMPORTING
+        iv_code TYPE string
+        iv_wiid TYPE sww_wiid.
+ENDCLASS.
+CLASS zevo_cl_wf_runtime IMPLEMENTATION.
+
+  METHOD on_save.
+    " Intentionally empty. SAP_WAPI_* is called with DO_COMMIT = space from the
+    " action, because RAP returns the action result before the save phase.
+    " If a target release only persists workflow updates from the save phase,
+    " move those calls here and nowhere else.
+  ENDMETHOD.
+
+  METHOD reset.
+    CLEAR: mt_personal, mv_personal, mt_header.
+  ENDMETHOD.
+
+  METHOD is_power.
+    IF sy-uname IS INITIAL.
+      RETURN.
+    ENDIF.
+    AUTHORITY-CHECK OBJECT 'ZEVO_WF' ID 'ZEVO_ACT' FIELD 'POWER'.
+    rv_yes = xsdbool( sy-subrc = 0 ).
+  ENDMETHOD.
+
+  METHOD is_task.
+    IF is_power( ) = abap_true.
+      rv_yes = abap_true.
+      RETURN.
+    ENDIF.
+    IF sy-uname IS INITIAL.
+      RETURN.
+    ENDIF.
+    AUTHORITY-CHECK OBJECT 'ZEVO_WF' ID 'ZEVO_ACT' FIELD 'TASK'.
+    rv_yes = xsdbool( sy-subrc = 0 ).
+  ENDMETHOD.
+
+  METHOD can_attempt_action.
+    rv_yes = is_task( ).
+  ENDMETHOD.
+
+  METHOD can_attempt_start.
+    rv_yes = is_power( ).
+  ENDMETHOD.
+
+  METHOD require.
+    IF iv_power = abap_true.
+      IF is_power( ) = abap_false.
+        log_event( iv_code = 'AUTH_REJECT' iv_id = 'POWER' ).
+        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>not_authorized.
+      ENDIF.
+    ELSEIF is_task( ) = abap_false.
+      log_event( iv_code = 'AUTH_REJECT' iv_id = 'TASK' ).
+      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>not_authorized.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD log_event.
+    DATA: ls_log TYPE bal_s_log,
+          lv_handle TYPE balloghndl,
+          ls_msg TYPE bal_s_msg.
+    ls_log-object = 'ZEVO_WF'.
+    ls_log-subobject = 'SECURITY'.
+    ls_log-aluser = sy-uname.
+    CALL FUNCTION 'BAL_LOG_CREATE'
+      EXPORTING i_s_log = ls_log
+      IMPORTING e_log_handle = lv_handle
+      EXCEPTIONS OTHERS = 1.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    ls_msg-msgty = 'I'.
+    ls_msg-msgid = 'ZEVO_WFM'.
+    ls_msg-msgno = '020'.
+    ls_msg-msgv1 = iv_code.
+    ls_msg-msgv2 = iv_id.
+    CALL FUNCTION 'BAL_LOG_MSG_ADD'
+      EXPORTING i_log_handle = lv_handle i_s_msg = ls_msg
+      EXCEPTIONS OTHERS = 1.
+    CALL FUNCTION 'BAL_DB_SAVE'
+      EXPORTING i_save_all = 'X'
+      EXCEPTIONS OTHERS = 1.
+  ENDMETHOD.
+
+  METHOD fail.
+    rs_out-ok = abap_false.
+    rs_out-msgid = 'ZEVO_WFM'.
+    rs_out-msgno = iv_msgno.
+    rs_out-msgv1 = iv_v1.
+    rs_out-msgv2 = iv_v2.
+    MESSAGE ID 'ZEVO_WFM' TYPE 'E' NUMBER iv_msgno WITH iv_v1 iv_v2 INTO rs_out-message.
+  ENDMETHOD.
+
+  METHOD done.
+    rs_out-ok = abap_true.
+    rs_out-msgid = 'ZEVO_WFM'.
+    rs_out-msgno = iv_msgno.
+    rs_out-msgv1 = iv_v1.
+    rs_out-wiid = iv_wiid.
+    MESSAGE ID 'ZEVO_WFM' TYPE 'S' NUMBER iv_msgno WITH iv_v1 INTO rs_out-message.
+  ENDMETHOD.
+
+  METHOD names.
+    LOOP AT it_names INTO DATA(lv_name).
+      APPEND to_upper( lv_name ) TO rt_out.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD filters_of.
+    TRY.
+        DATA(lt_named) = io_request->get_filter( )->get_as_ranges( ).
+      CATCH cx_sy_ref_is_initial.
+        RETURN.
+    ENDTRY.
+    LOOP AT lt_named INTO DATA(ls_named).
+      DATA(ls_out) = VALUE ty_named( name = to_upper( ls_named-name ) ).
+      LOOP AT ls_named-range INTO DATA(ls_opt).
+        APPEND VALUE ty_range(
+          sign   = ls_opt-sign
+          option = ls_opt-option
+          low    = |{ ls_opt-low }|
+          high   = |{ ls_opt-high }| ) TO ls_out-range.
+      ENDLOOP.
+      APPEND ls_out TO rt_out.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD canon.
+    rv_out = to_upper( condense( iv_value ) ).
+    IF iv_kind = 'B'.
+      IF rv_out = 'X' OR rv_out = 'TRUE' OR rv_out = '1'.
+        rv_out = 'TRUE'.
+      ELSE.
+        rv_out = 'FALSE'.
+      ENDIF.
+      RETURN.
+    ENDIF.
+    IF iv_kind = 'D'.
+      REPLACE ALL OCCURRENCES OF '-' IN rv_out WITH ''.
+      REPLACE ALL OCCURRENCES OF '.' IN rv_out WITH ''.
+      RETURN.
+    ENDIF.
+    IF rv_out CO '0123456789'.
+      SHIFT rv_out LEFT DELETING LEADING '0'.
+      IF rv_out IS INITIAL.
+        rv_out = '0'.
+      ENDIF.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD keep_row.
+    rv_yes = abap_true.
+    LOOP AT it_filters INTO DATA(ls_filter).
+      ASSIGN COMPONENT ls_filter-name OF STRUCTURE is_row TO FIELD-SYMBOL(<val>).
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+      ENDIF.
+      DATA(lv_kind) = COND c( WHEN ls_filter-name CP 'IS*' THEN 'B'
+                              WHEN ls_filter-name CP '*FROM' OR ls_filter-name CP '*TO' OR ls_filter-name = 'VALIDFROM' OR ls_filter-name = 'VALIDTO' THEN 'D'
+                              ELSE 'C' ).
+      DATA(lv_actual) = canon( iv_value = |{ <val> }| iv_kind = lv_kind ).
+      DATA(lv_hit) = abap_false.
+      DATA(lv_include) = abap_false.
+      DATA(lv_has_include) = abap_false.
+      DATA(lv_exclude) = abap_false.
+      LOOP AT ls_filter-range INTO DATA(ls_range).
+        DATA(lv_option) = to_upper( ls_range-option ).
+        IF lv_option IS INITIAL.
+          lv_option = 'EQ'.
+        ENDIF.
+        IF lv_option <> 'EQ' AND lv_option <> 'NE'.
+          RAISE EXCEPTION TYPE zcx_zevo_wf
+            EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+        ENDIF.
+        DATA(lv_low) = canon( iv_value = ls_range-low iv_kind = lv_kind ).
+        DATA(lv_eq) = xsdbool( lv_actual = lv_low ).
+        IF lv_option = 'NE'.
+          lv_eq = xsdbool( lv_eq = abap_false ).
+        ENDIF.
+        IF to_upper( ls_range-sign ) = 'E'.
+          IF lv_eq = abap_true.
+            lv_exclude = abap_true.
+          ENDIF.
+        ELSE.
+          lv_has_include = abap_true.
+          IF lv_eq = abap_true.
+            lv_include = abap_true.
+          ENDIF.
+        ENDIF.
+      ENDLOOP.
+      IF ls_filter-range IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      IF lv_exclude = abap_true OR ( lv_has_include = abap_true AND lv_include = abap_false ).
+        rv_yes = abap_false.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD apply_query.
+    DATA(lt_filters) = filters_of( io_request ).
+    DATA(lt_allowed) = names( it_allowed ).
+    LOOP AT lt_filters INTO DATA(ls_filter).
+      IF NOT line_exists( lt_allowed[ table_line = ls_filter-name ] ).
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+      ENDIF.
+    ENDLOOP.
+    DATA lr_keep TYPE REF TO data.
+    CREATE DATA lr_keep LIKE ct_rows.
+    FIELD-SYMBOLS <keep> TYPE STANDARD TABLE.
+    ASSIGN lr_keep->* TO <keep>.
+    LOOP AT ct_rows ASSIGNING FIELD-SYMBOL(<row>).
+      IF keep_row( is_row = <row> it_filters = lt_filters ) = abap_true.
+        APPEND <row> TO <keep>.
+      ENDIF.
+    ENDLOOP.
+    CLEAR ct_rows.
+    LOOP AT <keep> ASSIGNING <row>.
+      APPEND <row> TO ct_rows.
+    ENDLOOP.
+
+    DATA(lt_sort) = io_request->get_sort_elements( ).
+    DATA lt_rev TYPE SORTED TABLE OF string WITH UNIQUE KEY table_line.
+    LOOP AT lt_sort INTO DATA(ls_sort).
+      DATA(lv_sort) = to_upper( ls_sort-element_name ).
+      IF NOT line_exists( lt_allowed[ table_line = lv_sort ] ).
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = lv_sort.
+      ENDIF.
+      INSERT lv_sort INTO TABLE lt_rev.
+      TRY.
+          IF ls_sort-descending = abap_true.
+            SORT ct_rows STABLE BY (lv_sort) DESCENDING.
+          ELSE.
+            SORT ct_rows STABLE BY (lv_sort) ASCENDING.
+          ENDIF.
+        CATCH cx_sy_itab_dyn_loop.
+          RAISE EXCEPTION TYPE zcx_zevo_wf
+            EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = lv_sort.
+      ENDTRY.
+    ENDLOOP.
+
+    ev_skip = 0.
+    ev_top = -1.
+    DATA(lo_page) = io_request->get_paging( ).
+    IF lo_page IS BOUND.
+      ev_skip = lo_page->get_offset( ).
+      ev_top = lo_page->get_page_size( ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD slice.
+    DATA(lv_top) = iv_top.
+    IF lv_top < 0 OR lv_top > c_max_top.
+      lv_top = c_max_top.
+    ENDIF.
+    DATA(lv_from) = COND i( WHEN iv_skip < 0 THEN 1 ELSE iv_skip + 1 ).
+    DATA(lv_to) = lv_from + lv_top - 1.
+    DATA lr TYPE REF TO data.
+    CREATE DATA lr LIKE ct_rows.
+    FIELD-SYMBOLS <page> TYPE STANDARD TABLE.
+    ASSIGN lr->* TO <page>.
+    LOOP AT ct_rows ASSIGNING FIELD-SYMBOL(<row>) FROM lv_from TO lv_to.
+      APPEND <row> TO <page>.
+    ENDLOOP.
+    CLEAR ct_rows.
+    LOOP AT <page> ASSIGNING <row>.
+      APPEND <row> TO ct_rows.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD requested.
+    DATA(lt_req) = io_request->get_requested_elements( ).
+    IF lt_req IS INITIAL.
+      rv_yes = abap_true.
+      RETURN.
+    ENDIF.
+    LOOP AT lt_req ASSIGNING FIELD-SYMBOL(<el>).
+      ASSIGN COMPONENT 'NAME' OF STRUCTURE <el> TO FIELD-SYMBOL(<name>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'ELEMENT_NAME' OF STRUCTURE <el> TO <name>.
+      ENDIF.
+      DATA(lv_name) = COND string( WHEN <name> IS ASSIGNED THEN to_upper( |{ <name> }| ) ELSE to_upper( |{ <el> }| ) ).
+      UNASSIGN <name>.
+      IF lv_name = to_upper( iv_name ).
+        rv_yes = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD field_used.
+    IF requested( iv_name = iv_name io_request = io_request ) = abap_true.
+      rv_yes = abap_true.
+      RETURN.
+    ENDIF.
+    DATA(lt_filters) = filters_of( io_request ).
+    rv_yes = xsdbool( line_exists( lt_filters[ name = to_upper( iv_name ) ] ) ).
+  ENDMETHOD.
+
+  METHOD load_personal.
+    IF mv_personal = abap_true.
+      RETURN.
+    ENDIF.
+    DATA lt_wl TYPE STANDARD TABLE OF swr_wihdr.
+    CALL FUNCTION 'SAP_WAPI_CREATE_WORKLIST'
+      EXPORTING user = sy-uname
+      TABLES worklist = lt_wl
+      EXCEPTIONS OTHERS = 1.
+    LOOP AT lt_wl INTO DATA(ls_wl).
+      INSERT ls_wl-wi_id INTO TABLE mt_personal.
+    ENDLOOP.
+    mv_personal = abap_true.
+  ENDMETHOD.
+
+  METHOD in_personal.
+    load_personal( ).
+    rv_yes = xsdbool( line_exists( mt_personal[ table_line = iv_wiid ] ) ).
+  ENDMETHOD.
+
+  METHOD header_of.
+    READ TABLE mt_header INTO rs_head WITH KEY wi_id = iv_wiid.
+    IF sy-subrc = 0.
+      RETURN.
+    ENDIF.
+    CALL FUNCTION 'SWW_WI_HEADER_READ'
+      EXPORTING wi_id = iv_wiid
+      IMPORTING wi_header = rs_head
+      EXCEPTIONS read_failed = 1 OTHERS = 2.
+    IF sy-subrc = 0 AND rs_head-wi_id IS NOT INITIAL.
+      INSERT rs_head INTO TABLE mt_header.
+    ELSE.
+      CLEAR rs_head.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD workflow_of.
+    DATA lv_id TYPE sww_wiid.
+    lv_id = iv_wiid.
+    DO 16 TIMES.
+      DATA(ls_head) = header_of( lv_id ).
+      IF ls_head-wi_id IS INITIAL.
+        RETURN.
+      ENDIF.
+      DATA(lv_task) = condense( |{ ls_head-wi_rh_task }| ).
+      IF ls_head-wi_type = 'F' OR ( strlen( lv_task ) >= 2 AND lv_task(2) = 'WS' ).
+        rv_wf = lv_task.
+        IF strlen( rv_wf ) >= 2 AND rv_wf(2) <> 'WS' AND strlen( rv_wf ) <= 8.
+          rv_wf = |WS{ rv_wf }|.
+        ENDIF.
+        RETURN.
+      ENDIF.
+      IF ls_head-wi_chckwi IS INITIAL OR ls_head-wi_chckwi = lv_id.
+        RETURN.
+      ENDIF.
+      lv_id = ls_head-wi_chckwi.
+    ENDDO.
+  ENDMETHOD.
+
+  METHOD as_wiid.
+    TRY.
+        rv_id = |{ condense( iv_raw ) ALPHA = IN }|.
+      CATCH cx_sy_conversion_error.
+        CLEAR rv_id.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD as_stamp.
+    IF iv_date IS INITIAL.
+      RETURN.
+    ENDIF.
+    CONVERT DATE iv_date TIME iv_time INTO TIME STAMP rv_stamp TIME ZONE sy-zonlo.
+    IF sy-subrc <> 0.
+      CLEAR rv_stamp.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD open_status.
+    rv_yes = xsdbool( iv_status = 'READY' OR iv_status = 'SELECTED' OR iv_status = 'STARTED' OR iv_status = 'ERROR' ).
+  ENDMETHOD.
+
+  METHOD can_see.
+    IF is_power( ) = abap_true.
+      DATA(ls_head) = header_of( iv_wiid ).
+      rv_yes = xsdbool( ls_head-wi_id IS NOT INITIAL AND open_status( ls_head-wi_stat ) = abap_true ).
+      RETURN.
+    ENDIF.
+    IF is_task( ) = abap_false.
+      RETURN.
+    ENDIF.
+    rv_yes = in_personal( iv_wiid ).
+  ENDMETHOD.
+
+  METHOD dialog_user_ok.
+    DATA(lv_user) = to_upper( condense( iv_user ) ).
+    IF lv_user IS INITIAL OR lv_user = sy-uname.
+      RETURN.
+    ENDIF.
+    SELECT SINGLE ustyp, uflag, gltgv, gltgb
+      FROM usr02
+      WHERE bname = @lv_user
+      INTO @DATA(ls_user).
+    IF sy-subrc <> 0 OR ls_user-ustyp <> 'A' OR ls_user-uflag <> 0.
+      RETURN.
+    ENDIF.
+    IF ls_user-gltgv IS NOT INITIAL AND ls_user-gltgv > sy-datum.
+      RETURN.
+    ENDIF.
+    IF ls_user-gltgb IS NOT INITIAL AND ls_user-gltgb < sy-datum.
+      RETURN.
+    ENDIF.
+    rv_yes = abap_true.
+  ENDMETHOD.
+
+  METHOD element_allowed.
+    DATA(lv_name) = to_upper( condense( iv_name ) ).
+    IF lv_name IS INITIAL OR strlen( lv_name ) > 32 OR lv_name(1) = '_'.
+      RETURN.
+    ENDIF.
+    IF NOT lv_name CO 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_'.
+      RETURN.
+    ENDIF.
+    IF lv_name = 'WF_INITIATOR' OR lv_name = 'WI_OBJECT_ID' OR lv_name = 'WI_LEADING_OBJECT'.
+      RETURN.
+    ENDIF.
+    rv_yes = abap_true.
+  ENDMETHOD.
+
+  METHOD probe_flexible.
+    IF mv_flex_ready = abap_true.
+      RETURN.
+    ENDIF.
+    mv_flex_ready = abap_true.
+    DATA lt_tabs TYPE string_table.
+    DATA lt_cols TYPE string_table.
+    lt_tabs = VALUE #( ( `SWF_FLEX_SCENARIO` ) ( `SWF_FLEX_SCACT` ) ( `SWF_FLEX_DEF` ) ).
+    lt_cols = VALUE #( ( `SCENARIO` ) ( `SCENARIO_ID` ) ).
+    LOOP AT lt_tabs INTO DATA(lv_tab).
+      LOOP AT lt_cols INTO DATA(lv_col).
+        TRY.
+            DATA lt_probe TYPE STANDARD TABLE OF string.
+            SELECT (lv_col) FROM (lv_tab) INTO TABLE @lt_probe UP TO 1 ROWS.
+            mv_flex_tab = lv_tab.
+            mv_flex_col = lv_col.
+            RETURN.
+          CATCH cx_sy_dynamic_osql_error cx_sy_dynamic_osql_syntax cx_sy_open_sql_error.
+            CONTINUE.
+        ENDTRY.
+      ENDLOOP.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD is_flexible.
+    IF iv_wf IS INITIAL OR NOT iv_wf CO 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.
+      RETURN.
+    ENDIF.
+    probe_flexible( ).
+    IF mv_flex_tab IS INITIAL OR mv_flex_col IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lv_where) = |{ mv_flex_col } = '{ iv_wf }'|.
+    TRY.
+        SELECT SINGLE @abap_true FROM (mv_flex_tab) INTO @rv_yes WHERE (lv_where).
+      CATCH cx_sy_dynamic_osql_error cx_sy_dynamic_osql_syntax cx_sy_open_sql_error.
+        CLEAR rv_yes.
+    ENDTRY.
+    IF rv_yes = abap_true OR strlen( iv_wf ) <= 2.
+      RETURN.
+    ENDIF.
+    DATA(lv_num) = iv_wf+2.
+    IF NOT lv_num CO '0123456789'.
+      RETURN.
+    ENDIF.
+    lv_where = |{ mv_flex_col } = '{ lv_num }'|.
+    TRY.
+        SELECT SINGLE @abap_true FROM (mv_flex_tab) INTO @rv_yes WHERE (lv_where).
+      CATCH cx_sy_dynamic_osql_error cx_sy_dynamic_osql_syntax cx_sy_open_sql_error.
+        CLEAR rv_yes.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD definitions.
+    SELECT otype, objid, stext, langu
+      FROM hrp1000
+      WHERE plvar = '01'
+        AND otype = 'WS'
+        AND infty = '1000'
+        AND istat = '1'
+        AND begda <= @sy-datum
+        AND endda >= @sy-datum
+        AND langu IN ( @sy-langu, 'E' )
+      INTO TABLE @DATA(lt_hrp).
+
+    TYPES:
+      BEGIN OF ty_text,
+        objid TYPE hrp1000-objid,
+        langu TYPE sy-langu,
+        stext TYPE hrp1000-stext,
+      END OF ty_text.
+    DATA lt_text TYPE HASHED TABLE OF ty_text WITH UNIQUE KEY objid.
+    LOOP AT lt_hrp INTO DATA(ls_hrp).
+      READ TABLE lt_text ASSIGNING FIELD-SYMBOL(<text>) WITH TABLE KEY objid = ls_hrp-objid.
+      IF sy-subrc <> 0.
+        INSERT VALUE ty_text( objid = ls_hrp-objid langu = ls_hrp-langu stext = ls_hrp-stext ) INTO TABLE lt_text.
+      ELSEIF ls_hrp-langu = sy-langu OR ( <text>-langu <> sy-langu AND ls_hrp-langu = 'E' ).
+        <text>-langu = ls_hrp-langu.
+        <text>-stext = ls_hrp-stext.
+      ENDIF.
+    ENDLOOP.
+
+    SELECT objtype, event, rectype FROM swe2 INTO TABLE @DATA(lt_swe2).
+    DATA lt_link TYPE HASHED TABLE OF ty_link WITH UNIQUE KEY wf.
+    LOOP AT lt_swe2 INTO DATA(ls_swe).
+      DATA(lv_rec) = to_upper( condense( |{ ls_swe-rectype }| ) ).
+      IF strlen( lv_rec ) < 2 OR lv_rec(2) <> 'WS'.
+        CONTINUE.
+      ENDIF.
+      IF NOT line_exists( lt_link[ wf = lv_rec ] ).
+        INSERT VALUE ty_link( wf = lv_rec obj = condense( |{ ls_swe-objtype }| ) event = condense( |{ ls_swe-event }| ) ) INTO TABLE lt_link.
+      ENDIF.
+    ENDLOOP.
+
+    LOOP AT lt_text INTO DATA(ls_text).
+      DATA(lv_wf) = condense( |WS{ ls_text-objid }| ).
+      DATA(ls_row) = VALUE zevo_ce_wf_definition(
+        workflowdefid = lv_wf
+        workflowname = ls_text-stext ).
+      READ TABLE lt_link INTO DATA(ls_link) WITH TABLE KEY wf = lv_wf.
+      IF sy-subrc = 0.
+        ls_row-businessobjtype = ls_link-obj.
+        ls_row-eventname = ls_link-event.
+      ENDIF.
+      ls_row-isflexibleworkflow = is_flexible( lv_wf ).
+      IF ls_row-isflexibleworkflow = abap_true.
+        ls_row-scenarioid = lv_wf.
+      ENDIF.
+      IF line_exists( lt_link[ wf = lv_wf ] ) OR ls_row-isflexibleworkflow = abap_true.
+        ls_row-istechnicallystartable = abap_false.
+      ELSE.
+        ls_row-istechnicallystartable = abap_true.
+      ENDIF.
+      APPEND ls_row TO rt_rows.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD count_into.
+    DATA lt_count TYPE HASHED TABLE OF ty_count WITH UNIQUE KEY wf.
+    load_personal( ).
+    LOOP AT mt_personal INTO DATA(lv_mine).
+      DATA(ls_head) = header_of( lv_mine ).
+      IF ls_head-wi_stat <> 'READY' AND ls_head-wi_stat <> 'SELECTED'.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_wf) = workflow_of( lv_mine ).
+      IF lv_wf IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      READ TABLE lt_count ASSIGNING FIELD-SYMBOL(<count>) WITH TABLE KEY wf = lv_wf.
+      IF sy-subrc <> 0.
+        INSERT VALUE ty_count( wf = lv_wf ) INTO TABLE lt_count ASSIGNING <count>.
+      ENDIF.
+      <count>-mine = <count>-mine + 1.
+    ENDLOOP.
+
+    DATA lt_type TYPE swfartwitp.
+    DATA lt_state TYPE swfartwista.
+    " TABLES worklist STRUCTURE swr_wihdr is the usual signature.
+    " If the target exports table type swrtwihdr, switch this to IMPORTING.
+    " Do not replace the call with a SELECT on swwwihead.
+    DATA lt_open TYPE STANDARD TABLE OF swr_wihdr.
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = 'READY' ) TO lt_state.
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = 'SELECTED' ) TO lt_state.
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = 'STARTED' ) TO lt_state.
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = 'ERROR' ) TO lt_state.
+    CALL FUNCTION 'SWI_QUERY_WORKITEMS'
+      EXPORTING
+        language = sy-langu
+        user = space
+        wi_type_filter = lt_type
+        wi_state_filter = lt_state
+      TABLES
+        worklist = lt_open
+      EXCEPTIONS
+        OTHERS = 1.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+    ENDIF.
+    LOOP AT lt_open INTO DATA(ls_open).
+      lv_wf = workflow_of( ls_open-wi_id ).
+      IF lv_wf IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      READ TABLE lt_count ASSIGNING <count> WITH TABLE KEY wf = lv_wf.
+      IF sy-subrc <> 0.
+        INSERT VALUE ty_count( wf = lv_wf ) INTO TABLE lt_count ASSIGNING <count>.
+      ENDIF.
+      CASE ls_open-wi_stat.
+        WHEN 'READY'.
+          <count>-ready = <count>-ready + 1.
+        WHEN 'SELECTED'.
+          <count>-selected = <count>-selected + 1.
+        WHEN 'STARTED'.
+          <count>-started = <count>-started + 1.
+        WHEN 'ERROR'.
+          <count>-error = <count>-error + 1.
+      ENDCASE.
+    ENDLOOP.
+
+    LOOP AT ct_rows ASSIGNING FIELD-SYMBOL(<row>).
+      READ TABLE lt_count INTO DATA(ls_count) WITH TABLE KEY wf = <row>-workflowdefid.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      <row>-activeinboxcount = ls_count-mine.
+      <row>-readycount = ls_count-ready.
+      <row>-selectedcount = ls_count-selected.
+      <row>-startedcount = ls_count-started.
+      <row>-errorcount = ls_count-error.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD objects_of.
+    CLEAR: ev_type, ev_key.
+    DATA lt_obj TYPE STANDARD TABLE OF swr_objects.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    CALL FUNCTION 'SAP_WAPI_GET_OBJECTS'
+      EXPORTING workitem_id = iv_wiid
+      TABLES objects = lt_obj message_lines = lt_msg
+      EXCEPTIONS OTHERS = 1.
+    LOOP AT lt_obj ASSIGNING FIELD-SYMBOL(<obj>).
+      ASSIGN COMPONENT 'OBJTYPE' OF STRUCTURE <obj> TO FIELD-SYMBOL(<type>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'TYPE' OF STRUCTURE <obj> TO <type>.
+      ENDIF.
+      ASSIGN COMPONENT 'OBJKEY' OF STRUCTURE <obj> TO FIELD-SYMBOL(<key>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'INSTID' OF STRUCTURE <obj> TO <key>.
+      ENDIF.
+      IF <type> IS ASSIGNED.
+        ev_type = condense( |{ <type> }| ).
+      ENDIF.
+      IF <key> IS ASSIGNED.
+        ev_key = condense( |{ <key> }| ).
+      ENDIF.
+      IF ev_type IS NOT INITIAL.
+        RETURN.
+      ENDIF.
+      UNASSIGN: <type>, <key>.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD agent_of.
+    DATA lt_agent TYPE STANDARD TABLE OF swragent.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    CALL FUNCTION 'SAP_WAPI_GET_WI_AGENTS'
+      EXPORTING workitem_id = iv_wiid
+      TABLES agents = lt_agent message_lines = lt_msg
+      EXCEPTIONS OTHERS = 1.
+    LOOP AT lt_agent INTO DATA(ls_agent).
+      IF ls_agent-otype = 'US'.
+        rv_user = ls_agent-objid.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+    IF lt_agent IS NOT INITIAL.
+      rv_user = lt_agent[ 1 ]-objid.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD json_escape.
+    rv_text = iv_text.
+    REPLACE ALL OCCURRENCES OF '\' IN rv_text WITH '\\'.
+    REPLACE ALL OCCURRENCES OF '"' IN rv_text WITH '\"'.
+    DATA lv_clean TYPE string.
+    DATA lv_off TYPE i.
+    WHILE lv_off < strlen( rv_text ).
+      DATA(lv_char) = rv_text+lv_off(1).
+      IF lv_char >= ` `.
+        lv_clean = |{ lv_clean }{ lv_char }|.
+      ENDIF.
+      lv_off = lv_off + 1.
+    ENDWHILE.
+    rv_text = lv_clean.
+  ENDMETHOD.
+
+  METHOD decision_json.
+    DATA lt_alt TYPE STANDARD TABLE OF swr_decialts.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    CALL FUNCTION 'SAP_WAPI_DECISION_READ'
+      EXPORTING workitem_id = iv_wiid language = sy-langu
+      TABLES alternatives = lt_alt message_lines = lt_msg
+      EXCEPTIONS OTHERS = 1.
+    IF sy-subrc <> 0 OR lt_alt IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA lv_body TYPE string.
+    LOOP AT lt_alt ASSIGNING FIELD-SYMBOL(<alt>).
+      ASSIGN COMPONENT 'ALTKEY' OF STRUCTURE <alt> TO FIELD-SYMBOL(<key>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'DECISION_KEY' OF STRUCTURE <alt> TO <key>.
+      ENDIF.
+      ASSIGN COMPONENT 'ALTTEXT' OF STRUCTURE <alt> TO FIELD-SYMBOL(<text>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'DECISION_TEXT' OF STRUCTURE <alt> TO <text>.
+      ENDIF.
+      IF <key> IS NOT ASSIGNED.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_text) = `` .
+      IF <text> IS ASSIGNED.
+        lv_text = json_escape( |{ <text> }| ).
+      ENDIF.
+      IF lv_body IS NOT INITIAL.
+        lv_body = |{ lv_body },|.
+      ENDIF.
+      lv_body = |{ lv_body }\{"key":"{ json_escape( |{ <key> }| ) }","text":"{ lv_text }"\}|.
+      UNASSIGN: <key>, <text>.
+    ENDLOOP.
+    IF lv_body IS NOT INITIAL.
+      rv_json = |[{ lv_body }]|.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD fill_decisions.
+    LOOP AT ct_rows ASSIGNING FIELD-SYMBOL(<row>).
+      <row>-decisionoptionsjson = decision_json( as_wiid( <row>-workitemid ) ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD workitems.
+    DATA lt_id TYPE STANDARD TABLE OF sww_wiid.
+    IF iv_power = abap_true.
+      DATA lt_type TYPE swfartwitp.
+      DATA lt_state TYPE swfartwista.
+      DATA lt_open TYPE STANDARD TABLE OF swr_wihdr.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'READY' ) TO lt_state.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'SELECTED' ) TO lt_state.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'STARTED' ) TO lt_state.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'ERROR' ) TO lt_state.
+      CALL FUNCTION 'SWI_QUERY_WORKITEMS'
+        EXPORTING
+          language = sy-langu
+          user = space
+          wi_type_filter = lt_type
+          wi_state_filter = lt_state
+        TABLES
+          worklist = lt_open
+        EXCEPTIONS
+          OTHERS = 1.
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+      ENDIF.
+      LOOP AT lt_open INTO DATA(ls_open).
+        APPEND ls_open-wi_id TO lt_id.
+      ENDLOOP.
+    ELSE.
+      load_personal( ).
+      LOOP AT mt_personal INTO DATA(lv_id).
+        APPEND lv_id TO lt_id.
+      ENDLOOP.
+    ENDIF.
+
+    GET TIME STAMP FIELD DATA(lv_now).
+    LOOP AT lt_id INTO DATA(lv_wi).
+      DATA(ls_head) = header_of( lv_wi ).
+      IF ls_head-wi_id IS INITIAL OR open_status( ls_head-wi_stat ) = abap_false.
+        CONTINUE.
+      ENDIF.
+      objects_of( EXPORTING iv_wiid = lv_wi IMPORTING ev_type = DATA(lv_type) ev_key = DATA(lv_key) ).
+      DATA(lv_deadline) = as_stamp( iv_date = ls_head-wi_led iv_time = ls_head-wi_let ).
+      APPEND VALUE zevo_ce_workitem(
+        workitemid = ls_head-wi_id
+        workflowdefid = workflow_of( lv_wi )
+        taskid = condense( |{ ls_head-wi_rh_task }| )
+        tasktitle = ls_head-wi_text
+        status = ls_head-wi_stat
+        statustext = ls_head-wi_stat
+        priority = ls_head-wi_prio
+        createdat = as_stamp( iv_date = ls_head-wi_cd iv_time = ls_head-wi_ct )
+        deadlineat = lv_deadline
+        isoverdue = xsdbool( lv_deadline IS NOT INITIAL AND lv_deadline < lv_now
+                     AND ( ls_head-wi_stat = 'READY' OR ls_head-wi_stat = 'SELECTED' ) )
+        businessobjtype = lv_type
+        businessobjkey = lv_key
+        currentagent = agent_of( lv_wi ) ) TO rt_rows.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD wapi_failed.
+    IF iv_rc = 0.
+      RETURN.
+    ENDIF.
+    rs_out = fail( iv_msgno = '012' ).
+    LOOP AT it_msg ASSIGNING FIELD-SYMBOL(<msg>).
+      ASSIGN COMPONENT 'MSGID' OF STRUCTURE <msg> TO FIELD-SYMBOL(<id>).
+      ASSIGN COMPONENT 'MSGNO' OF STRUCTURE <msg> TO FIELD-SYMBOL(<no>).
+      IF <id> IS ASSIGNED AND <no> IS ASSIGNED AND <id> IS NOT INITIAL.
+        rs_out-msgid = <id>.
+        rs_out-msgno = <no>.
+        ASSIGN COMPONENT 'MSGV1' OF STRUCTURE <msg> TO FIELD-SYMBOL(<v1>).
+        ASSIGN COMPONENT 'MSGV2' OF STRUCTURE <msg> TO FIELD-SYMBOL(<v2>).
+        IF <v1> IS ASSIGNED.
+          rs_out-msgv1 = <v1>.
+        ENDIF.
+        IF <v2> IS ASSIGNED.
+          rs_out-msgv2 = <v2>.
+        ENDIF.
+        MESSAGE ID rs_out-msgid TYPE 'E' NUMBER rs_out-msgno WITH rs_out-msgv1 rs_out-msgv2 INTO rs_out-message.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD note_lines.
+    IF strlen( iv_note ) > c_max_note.
+      RETURN.
+    ENDIF.
+    DATA lv_off TYPE i.
+    WHILE lv_off < strlen( iv_note ).
+      DATA(lv_len) = strlen( iv_note ) - lv_off.
+      IF lv_len > 255.
+        lv_len = 255.
+      ENDIF.
+      APPEND iv_note+lv_off(lv_len) TO rt_lines.
+      lv_off = lv_off + lv_len.
+    ENDWHILE.
+  ENDMETHOD.
+
+  METHOD add_note.
+    IF iv_note IS INITIAL.
+      rv_ok = abap_true.
+      RETURN.
+    ENDIF.
+    IF strlen( iv_note ) > c_max_note.
+      RETURN.
+    ENDIF.
+    DATA ls_header TYPE swr_att_header.
+    DATA lt_txt TYPE soli_tab.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_rc TYPE i.
+    ls_header-file_name = iv_name.
+    ls_header-file_type = 'T'.
+    ls_header-language = sy-langu.
+    lt_txt = note_lines( iv_note ).
+    CALL FUNCTION 'SAP_WAPI_ATTACHMENT_ADD'
+      EXPORTING
+        workitem_id = iv_wiid
+        att_header = ls_header
+        do_commit = abap_false
+      IMPORTING
+        return_code = lv_rc
+      TABLES
+        att_txt = lt_txt
+        message_lines = lt_msg
+      EXCEPTIONS
+        OTHERS = 1.
+    rv_ok = xsdbool( sy-subrc = 0 AND lv_rc = 0 ).
+  ENDMETHOD.
+
+  METHOD power_touch.
+    IF is_power( ) = abap_false OR in_personal( iv_wiid ) = abap_true.
+      RETURN.
+    ENDIF.
+    log_event( iv_code = iv_code iv_id = |{ iv_wiid }/{ workflow_of( iv_wiid ) }| ).
+  ENDMETHOD.
+
+  METHOD select_definitions.
+    reset( ).
+    require( iv_power = abap_true ).
+    DATA(lt_rows) = definitions( ).
+    IF field_used( iv_name = 'ACTIVEINBOXCOUNT' io_request = io_request ) = abap_true
+      OR field_used( iv_name = 'READYCOUNT' io_request = io_request ) = abap_true
+      OR field_used( iv_name = 'SELECTEDCOUNT' io_request = io_request ) = abap_true
+      OR field_used( iv_name = 'STARTEDCOUNT' io_request = io_request ) = abap_true
+      OR field_used( iv_name = 'ERRORCOUNT' io_request = io_request ) = abap_true.
+      count_into( CHANGING ct_rows = lt_rows ).
+    ENDIF.
+    apply_query(
+      EXPORTING io_request = io_request
+                it_allowed = VALUE #( ( `WORKFLOWDEFID` ) ( `WORKFLOWNAME` ) ( `BUSINESSOBJTYPE` ) ( `EVENTNAME` )
+                                      ( `ISFLEXIBLEWORKFLOW` ) ( `SCENARIOID` ) ( `ISTECHNICALLYSTARTABLE` )
+                                      ( `ACTIVEINBOXCOUNT` ) ( `READYCOUNT` ) ( `SELECTEDCOUNT` ) ( `STARTEDCOUNT` ) ( `ERRORCOUNT` ) )
+      IMPORTING ev_skip = DATA(lv_skip) ev_top = DATA(lv_top)
+      CHANGING ct_rows = lt_rows ).
+    io_response->set_total_number_of_records( lines( lt_rows ) ).
+    slice( EXPORTING iv_skip = lv_skip iv_top = lv_top CHANGING ct_rows = lt_rows ).
+    io_response->set_data( lt_rows ).
+  ENDMETHOD.
+
+  METHOD select_workitems.
+    reset( ).
+    require( ).
+    DATA(lt_rows) = workitems( is_power( ) ).
+    apply_query(
+      EXPORTING io_request = io_request
+                it_allowed = VALUE #( ( `WORKITEMID` ) ( `WORKFLOWDEFID` ) ( `TASKID` ) ( `STATUS` )
+                                      ( `BUSINESSOBJTYPE` ) ( `BUSINESSOBJKEY` ) ( `ISOVERDUE` ) ( `CURRENTAGENT` ) )
+      IMPORTING ev_skip = DATA(lv_skip) ev_top = DATA(lv_top)
+      CHANGING ct_rows = lt_rows ).
+    io_response->set_total_number_of_records( lines( lt_rows ) ).
+    slice( EXPORTING iv_skip = lv_skip iv_top = lv_top CHANGING ct_rows = lt_rows ).
+    fill_decisions( CHANGING ct_rows = lt_rows ).
+    io_response->set_data( lt_rows ).
+  ENDMETHOD.
+
+  METHOD select_container.
+    reset( ).
+    require( ).
+    DATA(lt_filters) = filters_of( io_request ).
+    READ TABLE lt_filters INTO DATA(ls_wi) WITH KEY name = 'WORKITEMID'.
+    IF sy-subrc <> 0 OR ls_wi-range IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>wiid_required.
+    ENDIF.
+    DATA lt_rows TYPE STANDARD TABLE OF zevo_ce_wi_container.
+    LOOP AT ls_wi-range INTO DATA(ls_range).
+      DATA(lv_id) = as_wiid( ls_range-low ).
+      IF can_see( lv_id ) = abap_false.
+        CONTINUE.
+      ENDIF.
+      DATA lt_cont TYPE STANDARD TABLE OF swr_cont.
+      DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+      CALL FUNCTION 'SAP_WAPI_READ_CONTAINER'
+        EXPORTING workitem_id = lv_id language = sy-langu
+        TABLES simple_container = lt_cont message_lines = lt_msg
+        EXCEPTIONS OTHERS = 1.
+      LOOP AT lt_cont INTO DATA(ls_cont).
+        DATA(lv_name) = to_upper( condense( |{ ls_cont-element }| ) ).
+        IF element_allowed( lv_name ) = abap_false.
+          CONTINUE.
+        ENDIF.
+        APPEND VALUE zevo_ce_wi_container(
+          workitemid = lv_id
+          elementname = lv_name
+          elementvalue = ls_cont-value ) TO lt_rows.
+      ENDLOOP.
+    ENDLOOP.
+    apply_query(
+      EXPORTING io_request = io_request
+                it_allowed = VALUE #( ( `WORKITEMID` ) ( `ELEMENTNAME` ) )
+      IMPORTING ev_skip = DATA(lv_skip) ev_top = DATA(lv_top)
+      CHANGING ct_rows = lt_rows ).
+    io_response->set_total_number_of_records( lines( lt_rows ) ).
+    slice( EXPORTING iv_skip = lv_skip iv_top = lv_top CHANGING ct_rows = lt_rows ).
+    io_response->set_data( lt_rows ).
+  ENDMETHOD.
+
+  METHOD select_attachments.
+    reset( ).
+    require( ).
+    DATA(lt_filters) = filters_of( io_request ).
+    READ TABLE lt_filters INTO DATA(ls_wi) WITH KEY name = 'WORKITEMID'.
+    IF sy-subrc <> 0 OR ls_wi-range IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>wiid_required.
+    ENDIF.
+    DATA lt_rows TYPE STANDARD TABLE OF zevo_ce_wi_attachment.
+    LOOP AT ls_wi-range INTO DATA(ls_range).
+      DATA(lv_id) = as_wiid( ls_range-low ).
+      IF can_see( lv_id ) = abap_false.
+        CONTINUE.
+      ENDIF.
+      DATA lt_att TYPE STANDARD TABLE OF swr_attachment.
+      DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+      CALL FUNCTION 'SAP_WAPI_GET_ATTACHMENTS'
+        EXPORTING workitem_id = lv_id
+        TABLES attachments = lt_att message_lines = lt_msg
+        EXCEPTIONS OTHERS = 1.
+      LOOP AT lt_att ASSIGNING FIELD-SYMBOL(<att>).
+        ASSIGN COMPONENT 'ATT_ID' OF STRUCTURE <att> TO FIELD-SYMBOL(<id>).
+        IF sy-subrc <> 0.
+          ASSIGN COMPONENT 'ATTACHMENT_ID' OF STRUCTURE <att> TO <id>.
+        ENDIF.
+        IF <id> IS NOT ASSIGNED.
+          CONTINUE.
+        ENDIF.
+        ASSIGN COMPONENT 'FILE_NAME' OF STRUCTURE <att> TO FIELD-SYMBOL(<file>).
+        ASSIGN COMPONENT 'FILE_TYPE' OF STRUCTURE <att> TO FIELD-SYMBOL(<mime>).
+        ASSIGN COMPONENT 'CREATED_BY' OF STRUCTURE <att> TO FIELD-SYMBOL(<by>).
+        DATA lv_date TYPE dats.
+        DATA lv_time TYPE t.
+        ASSIGN COMPONENT 'CREATION_DATE' OF STRUCTURE <att> TO FIELD-SYMBOL(<date>).
+        ASSIGN COMPONENT 'CREATION_TIME' OF STRUCTURE <att> TO FIELD-SYMBOL(<time>).
+        IF <date> IS ASSIGNED.
+          lv_date = <date>.
+        ENDIF.
+        IF <time> IS ASSIGNED.
+          lv_time = <time>.
+        ENDIF.
+        APPEND VALUE zevo_ce_wi_attachment(
+          workitemid = lv_id
+          attachmentid = condense( |{ <id> }| )
+          filename = COND #( WHEN <file> IS ASSIGNED THEN |{ <file> }| )
+          mimetype = COND #( WHEN <mime> IS ASSIGNED THEN |{ <mime> }| )
+          createdby = COND #( WHEN <by> IS ASSIGNED THEN |{ <by> }| )
+          createdat = as_stamp( iv_date = lv_date iv_time = lv_time ) ) TO lt_rows.
+        UNASSIGN: <id>, <file>, <mime>, <by>, <date>, <time>.
+      ENDLOOP.
+    ENDLOOP.
+    apply_query(
+      EXPORTING io_request = io_request
+                it_allowed = VALUE #( ( `WORKITEMID` ) ( `ATTACHMENTID` ) ( `FILENAME` ) )
+      IMPORTING ev_skip = DATA(lv_skip) ev_top = DATA(lv_top)
+      CHANGING ct_rows = lt_rows ).
+    io_response->set_total_number_of_records( lines( lt_rows ) ).
+    slice( EXPORTING iv_skip = lv_skip iv_top = lv_top CHANGING ct_rows = lt_rows ).
+    io_response->set_data( lt_rows ).
+  ENDMETHOD.
+
+  METHOD select_substitutions.
+    reset( ).
+    require( ).
+    DATA lt_sub TYPE STANDARD TABLE OF swr_substitute.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lt_rows TYPE STANDARD TABLE OF zevo_ce_substitution.
+    CALL FUNCTION 'SAP_WAPI_SUBSTITUTES_GET'
+      EXPORTING user = sy-uname
+      TABLES substitutes = lt_sub message_lines = lt_msg
+      EXCEPTIONS OTHERS = 1.
+    LOOP AT lt_sub ASSIGNING FIELD-SYMBOL(<sub>).
+      ASSIGN COMPONENT 'SUBSTITUTE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<user>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'SUB_USER' OF STRUCTURE <sub> TO <user>.
+      ENDIF.
+      IF <user> IS NOT ASSIGNED.
+        CONTINUE.
+      ENDIF.
+      ASSIGN COMPONENT 'PROFILE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<profile>).
+      ASSIGN COMPONENT 'BEGIN_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<from>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'BEGDA' OF STRUCTURE <sub> TO <from>.
+      ENDIF.
+      ASSIGN COMPONENT 'END_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<to>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'ENDDA' OF STRUCTURE <sub> TO <to>.
+      ENDIF.
+      ASSIGN COMPONENT 'ACTIVE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<active>).
+      ASSIGN COMPONENT 'FULLNAME' OF STRUCTURE <sub> TO FIELD-SYMBOL(<name>).
+      DATA lv_from TYPE dats.
+      DATA lv_to TYPE dats.
+      IF <from> IS ASSIGNED.
+        lv_from = <from>.
+      ENDIF.
+      IF <to> IS ASSIGNED.
+        lv_to = <to>.
+      ENDIF.
+      APPEND VALUE zevo_ce_substitution(
+        substituteuser = to_upper( condense( |{ <user> }| ) )
+        profile = COND #( WHEN <profile> IS ASSIGNED THEN to_upper( condense( |{ <profile> }| ) ) )
+        validfrom = lv_from
+        validto = lv_to
+        substitutefullname = COND #( WHEN <name> IS ASSIGNED THEN |{ <name> }| )
+        isactive = COND #( WHEN <active> IS ASSIGNED AND <active> IS NOT INITIAL THEN abap_true ELSE abap_false ) ) TO lt_rows.
+      UNASSIGN: <user>, <profile>, <from>, <to>, <active>, <name>.
+    ENDLOOP.
+    apply_query(
+      EXPORTING io_request = io_request
+                it_allowed = VALUE #( ( `SUBSTITUTEUSER` ) ( `PROFILE` ) ( `VALIDFROM` ) ( `ISACTIVE` ) )
+      IMPORTING ev_skip = DATA(lv_skip) ev_top = DATA(lv_top)
+      CHANGING ct_rows = lt_rows ).
+    io_response->set_total_number_of_records( lines( lt_rows ) ).
+    slice( EXPORTING iv_skip = lv_skip iv_top = lv_top CHANGING ct_rows = lt_rows ).
+    io_response->set_data( lt_rows ).
+  ENDMETHOD.
+
+  METHOD start_workflow.
+    reset( ).
+    IF is_power( ) = abap_false.
+      log_event( iv_code = 'AUTH_REJECT' iv_id = iv_workflow ).
+      rs_out = fail( iv_msgno = '001' ).
+      RETURN.
+    ENDIF.
+    DATA(lv_wf) = to_upper( condense( iv_workflow ) ).
+    DATA(lt_def) = definitions( ).
+    READ TABLE lt_def INTO DATA(ls_def) WITH KEY workflowdefid = lv_wf.
+    IF sy-subrc <> 0 OR ls_def-istechnicallystartable = abap_false.
+      log_event( iv_code = 'START_REJECT' iv_id = lv_wf ).
+      rs_out = fail( iv_msgno = '003' iv_v1 = lv_wf ).
+      RETURN.
+    ENDIF.
+    IF strlen( iv_note ) > c_max_note.
+      rs_out = fail( iv_msgno = '016' ).
+      RETURN.
+    ENDIF.
+    DATA lt_cont TYPE STANDARD TABLE OF swr_cont.
+    DATA lt_in TYPE tt_element.
+    lt_in = it_elements.
+    IF iv_object_key IS NOT INITIAL.
+      APPEND VALUE ty_element( name = 'BUSINESS_OBJ_KEY' value = iv_object_key ) TO lt_in.
+    ENDIF.
+    LOOP AT lt_in INTO DATA(ls_el).
+      IF element_allowed( ls_el-name ) = abap_false.
+        log_event( iv_code = 'ELEMENT_REJECT' iv_id = lv_wf ).
+        rs_out = fail( iv_msgno = '004' ).
+        RETURN.
+      ENDIF.
+      IF strlen( ls_el-value ) > c_max_value.
+        rs_out = fail( iv_msgno = '015' ).
+        RETURN.
+      ENDIF.
+      APPEND VALUE swr_cont( element = to_upper( condense( ls_el-name ) ) value = ls_el-value ) TO lt_cont.
+    ENDLOOP.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_rc TYPE i.
+    DATA lv_new TYPE sww_wiid.
+    CALL FUNCTION 'SAP_WAPI_START_WORKFLOW'
+      EXPORTING
+        task = lv_wf
+        language = sy-langu
+        do_commit = abap_false
+        user = sy-uname
+      IMPORTING
+        return_code = lv_rc
+        workitem_id = lv_new
+      TABLES
+        input_container = lt_cont
+        message_lines = lt_msg
+      EXCEPTIONS
+        OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_rc <> 0.
+      rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
+      RETURN.
+    ENDIF.
+    add_note( iv_wiid = lv_new iv_name = 'INITIATOR_NOTE.TXT' iv_note = iv_note ).
+    rs_out = done( iv_msgno = '018' iv_v1 = lv_wf iv_wiid = lv_new ).
+  ENDMETHOD.
+
+  METHOD complete_decision.
+    reset( ).
+    DATA(lv_id) = as_wiid( iv_wiid ).
+    IF can_see( lv_id ) = abap_false.
+      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    DATA(ls_head) = header_of( lv_id ).
+    IF ls_head-wi_stat <> 'READY' AND ls_head-wi_stat <> 'SELECTED' AND ls_head-wi_stat <> 'STARTED'.
+      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    DATA(lv_json) = decision_json( lv_id ).
+    IF lv_json IS INITIAL.
+      rs_out = fail( iv_msgno = '013' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    DATA(lv_key) = to_upper( condense( iv_key ) ).
+    IF lv_key IS INITIAL OR lv_json NS |"{ lv_key }"|.
+      rs_out = fail( iv_msgno = '005' ).
+      RETURN.
+    ENDIF.
+    IF add_note( iv_wiid = lv_id iv_name = 'DECISION_NOTE.TXT' iv_note = iv_note ) = abap_false.
+      rs_out = fail( iv_msgno = COND #( WHEN strlen( iv_note ) > c_max_note THEN '016' ELSE '012' ) ).
+      RETURN.
+    ENDIF.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_rc TYPE i.
+    CALL FUNCTION 'SAP_WAPI_DECISION_COMPLETE'
+      EXPORTING
+        workitem_id = lv_id
+        language = sy-langu
+        user = sy-uname
+        decision_key = lv_key
+        do_commit = abap_false
+      IMPORTING
+        return_code = lv_rc
+      TABLES
+        message_lines = lt_msg
+      EXCEPTIONS
+        OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_rc <> 0.
+      rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
+      RETURN.
+    ENDIF.
+    power_touch( iv_code = 'POWER_DECISION' iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+  ENDMETHOD.
+
+  METHOD reserve_workitem.
+    reset( ).
+    DATA(lv_id) = as_wiid( iv_wiid ).
+    IF can_see( lv_id ) = abap_false.
+      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    IF header_of( lv_id )-wi_stat <> 'READY'.
+      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_rc TYPE i.
+    CALL FUNCTION 'SAP_WAPI_RESERVE_WORKITEM'
+      EXPORTING workitem_id = lv_id user = sy-uname language = sy-langu do_commit = abap_false
+      IMPORTING return_code = lv_rc
+      TABLES message_lines = lt_msg
+      EXCEPTIONS OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_rc <> 0.
+      rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
+      RETURN.
+    ENDIF.
+    power_touch( iv_code = 'POWER_RESERVE' iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+  ENDMETHOD.
+
+  METHOD put_back_workitem.
+    reset( ).
+    DATA(lv_id) = as_wiid( iv_wiid ).
+    IF can_see( lv_id ) = abap_false.
+      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    IF header_of( lv_id )-wi_stat <> 'SELECTED'.
+      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_rc TYPE i.
+    CALL FUNCTION 'SAP_WAPI_PUT_BACK_WORKITEM'
+      EXPORTING workitem_id = lv_id user = sy-uname language = sy-langu do_commit = abap_false
+      IMPORTING return_code = lv_rc
+      TABLES message_lines = lt_msg
+      EXCEPTIONS OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_rc <> 0.
+      rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
+      RETURN.
+    ENDIF.
+    power_touch( iv_code = 'POWER_PUTBACK' iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+  ENDMETHOD.
+
+  METHOD forward_workitem.
+    reset( ).
+    DATA(lv_id) = as_wiid( iv_wiid ).
+    IF can_see( lv_id ) = abap_false.
+      rs_out = fail( iv_msgno = '002' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    DATA(ls_head) = header_of( lv_id ).
+    IF ls_head-wi_stat <> 'READY' AND ls_head-wi_stat <> 'SELECTED'.
+      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    DATA(lv_target) = to_upper( condense( iv_target ) ).
+    IF lv_target IS INITIAL.
+      rs_out = fail( iv_msgno = '017' ).
+      RETURN.
+    ENDIF.
+    IF dialog_user_ok( lv_target ) = abap_false.
+      rs_out = fail( iv_msgno = '006' iv_v1 = lv_target ).
+      RETURN.
+    ENDIF.
+    IF add_note( iv_wiid = lv_id iv_name = 'FORWARD_NOTE.TXT' iv_note = iv_note ) = abap_false.
+      rs_out = fail( iv_msgno = COND #( WHEN strlen( iv_note ) > c_max_note THEN '016' ELSE '012' ) ).
+      RETURN.
+    ENDIF.
+    DATA lt_agents TYPE STANDARD TABLE OF swragent.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_rc TYPE i.
+    APPEND VALUE swragent( otype = 'US' objid = lv_target ) TO lt_agents.
+    CALL FUNCTION 'SAP_WAPI_FORWARD_WORKITEM'
+      EXPORTING
+        workitem_id = lv_id
+        user = sy-uname
+        language = sy-langu
+        do_commit = abap_false
+      IMPORTING
+        return_code = lv_rc
+      TABLES
+        agents = lt_agents
+        message_lines = lt_msg
+      EXCEPTIONS
+        OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_rc <> 0.
+      rs_out = fail( iv_msgno = '007' iv_v1 = lv_id ).
+      RETURN.
+    ENDIF.
+    power_touch( iv_code = 'POWER_FORWARD' iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+  ENDMETHOD.
+
+  METHOD create_substitution.
+    reset( ).
+    IF is_task( ) = abap_false.
+      log_event( iv_code = 'AUTH_REJECT' iv_id = 'SUBST' ).
+      rs_out = fail( iv_msgno = '001' ).
+      RETURN.
+    ENDIF.
+    DATA(lv_user) = to_upper( condense( iv_substitute ) ).
+    DATA(lv_profile) = to_upper( condense( iv_profile ) ).
+    IF lv_user = sy-uname.
+      rs_out = fail( iv_msgno = '010' ).
+      RETURN.
+    ENDIF.
+    IF dialog_user_ok( lv_user ) = abap_false.
+      rs_out = fail( iv_msgno = '006' iv_v1 = lv_user ).
+      RETURN.
+    ENDIF.
+    IF iv_valid_from IS INITIAL OR iv_valid_to IS INITIAL OR iv_valid_to < iv_valid_from.
+      rs_out = fail( iv_msgno = '009' ).
+      RETURN.
+    ENDIF.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_rc TYPE i.
+    CALL FUNCTION 'SAP_WAPI_SUBSTITUTE_MAINTAIN'
+      EXPORTING
+        user = sy-uname
+        substitute = lv_user
+        begin_date = iv_valid_from
+        end_date = iv_valid_to
+        active = iv_active
+        profile = lv_profile
+        mode = 'I'
+      IMPORTING
+        return_code = lv_rc
+      TABLES
+        message_lines = lt_msg
+      EXCEPTIONS
+        OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_rc <> 0.
+      rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
+      RETURN.
+    ENDIF.
+    rs_out = done( iv_msgno = '022' iv_v1 = lv_user ).
+  ENDMETHOD.
+
+  METHOD delete_substitution.
+    reset( ).
+    IF is_task( ) = abap_false.
+      log_event( iv_code = 'AUTH_REJECT' iv_id = 'SUBST' ).
+      rs_out = fail( iv_msgno = '001' ).
+      RETURN.
+    ENDIF.
+    DATA(lv_user) = to_upper( condense( iv_substitute ) ).
+    DATA(lv_profile) = to_upper( condense( iv_profile ) ).
+    DATA lt_sub TYPE STANDARD TABLE OF swr_substitute.
+    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lv_end TYPE dats.
+    DATA lv_found TYPE abap_bool.
+    CALL FUNCTION 'SAP_WAPI_SUBSTITUTES_GET'
+      EXPORTING user = sy-uname
+      TABLES substitutes = lt_sub message_lines = lt_msg
+      EXCEPTIONS OTHERS = 1.
+    LOOP AT lt_sub ASSIGNING FIELD-SYMBOL(<sub>).
+      ASSIGN COMPONENT 'SUBSTITUTE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<user>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'SUB_USER' OF STRUCTURE <sub> TO <user>.
+      ENDIF.
+      ASSIGN COMPONENT 'PROFILE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<profile>).
+      ASSIGN COMPONENT 'BEGIN_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<from>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'BEGDA' OF STRUCTURE <sub> TO <from>.
+      ENDIF.
+      ASSIGN COMPONENT 'END_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<to>).
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'ENDDA' OF STRUCTURE <sub> TO <to>.
+      ENDIF.
+      DATA lv_from TYPE dats.
+      IF <from> IS ASSIGNED.
+        lv_from = <from>.
+      ENDIF.
+      DATA(lv_row_user) = COND string( WHEN <user> IS ASSIGNED THEN to_upper( condense( |{ <user> }| ) ) ).
+      DATA(lv_row_profile) = COND string( WHEN <profile> IS ASSIGNED THEN to_upper( condense( |{ <profile> }| ) ) ).
+      IF lv_row_user = lv_user AND lv_row_profile = lv_profile AND lv_from = iv_valid_from.
+        lv_found = abap_true.
+        IF <to> IS ASSIGNED.
+          lv_end = <to>.
+        ENDIF.
+        EXIT.
+      ENDIF.
+      UNASSIGN: <user>, <profile>, <from>, <to>.
+    ENDLOOP.
+    IF lv_found = abap_false.
+      rs_out = fail( iv_msgno = '012' ).
+      RETURN.
+    ENDIF.
+    CLEAR lt_msg.
+    DATA lv_rc TYPE i.
+    CALL FUNCTION 'SAP_WAPI_SUBSTITUTE_MAINTAIN'
+      EXPORTING
+        user = sy-uname
+        substitute = lv_user
+        begin_date = iv_valid_from
+        end_date = lv_end
+        profile = lv_profile
+        mode = 'D'
+      IMPORTING
+        return_code = lv_rc
+      TABLES
+        message_lines = lt_msg
+      EXCEPTIONS
+        OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_rc <> 0.
+      rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
+      RETURN.
+    ENDIF.
+    rs_out = done( iv_msgno = '023' iv_v1 = iv_substitute ).
+  ENDMETHOD.
+
+ENDCLASS.

@@ -1,0 +1,9 @@
+CLASS zevo_bp_wf_def DEFINITION
+  PUBLIC
+  ABSTRACT
+  FINAL
+  FOR BEHAVIOR OF zevo_ce_wf_definition.
+ENDCLASS.
+
+CLASS zevo_bp_wf_def IMPLEMENTATION.
+ENDCLASS.

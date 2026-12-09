@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_MSAG" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <T100A>
+    <ARBGB>ZEVO_WFM</ARBGB>
+    <MASTERLANG>E</MASTERLANG>
+    <STEXT>ZEVO workflow adapter messages</STEXT>
+   </T100A>
+   <T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>001</MSGNR>
+     <TEXT>Not authorized for this workflow operation</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>002</MSGNR>
+     <TEXT>Work item &amp;1 is not visible to you</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>003</MSGNR>
+     <TEXT>Workflow &amp;1 cannot be started from the API</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>004</MSGNR>
+     <TEXT>Container element is not allowed</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>005</MSGNR>
+     <TEXT>Decision key is not valid for this work item</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>006</MSGNR>
+     <TEXT>User &amp;1 cannot receive this work item</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>007</MSGNR>
+     <TEXT>Work item &amp;1 cannot be forwarded</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>008</MSGNR>
+     <TEXT>Status of work item &amp;1 does not allow this action</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>009</MSGNR>
+     <TEXT>Substitution dates are not valid</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>010</MSGNR>
+     <TEXT>You cannot name yourself as the substitute</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>011</MSGNR>
+     <TEXT>Filter or sort field &amp;1 is not supported</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>012</MSGNR>
+     <TEXT>The workflow function did not complete</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>013</MSGNR>
+     <TEXT>Work item &amp;1 has no decision options</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>014</MSGNR>
+     <TEXT>A work item id is required for this query</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>015</MSGNR>
+     <TEXT>Container element value is too long</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>016</MSGNR>
+     <TEXT>Note text is too long</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>017</MSGNR>
+     <TEXT>Target user is required</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>018</MSGNR>
+     <TEXT>Workflow &amp;1 was started</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>019</MSGNR>
+     <TEXT>Work item &amp;1 was updated</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>020</MSGNR>
+     <TEXT>Security event &amp;1 for &amp;2</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>021</MSGNR>
+     <TEXT>Open work item selection is not available</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>022</MSGNR>
+     <TEXT>Substitution was saved</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZEVO_WFM</ARBGB>
+     <MSGNR>023</MSGNR>
+     <TEXT>Substitution was removed</TEXT>
+    </T100>
+   </T100>
+  </asx:values>
+ </asx:abap>
+</abapGit>
