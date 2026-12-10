@@ -27,8 +27,18 @@ CLASS lhc_definition IMPLEMENTATION.
   METHOD startworkflow.
     LOOP AT keys INTO DATA(key).
       DATA lt_elements TYPE zevo_cl_wf_runtime=>tt_element.
-      LOOP AT key-%param-_container INTO DATA(ls_line).
-        APPEND VALUE #( name = ls_line-elementname value = ls_line-elementvalue ) TO lt_elements.
+      CLEAR lt_elements.
+      " The action parameter is flat on this system, so container lines are Name=Value text.
+      SPLIT key-%param-containerelements AT |\n| INTO TABLE DATA(lt_lines).
+      LOOP AT lt_lines INTO DATA(lv_line).
+        lv_line = replace( val = lv_line sub = |\r| with = `` occ = 0 ).
+        DATA(lv_sep) = find( val = lv_line sub = '=' ).
+        IF lv_sep <= 0.
+          CONTINUE.
+        ENDIF.
+        APPEND VALUE #(
+          name = substring( val = lv_line off = 0 len = lv_sep )
+          value = substring( val = lv_line off = lv_sep + 1 ) ) TO lt_elements.
       ENDLOOP.
       DATA(ls_out) = zevo_cl_wf_runtime=>start_workflow(
         iv_workflow   = key-workflowdefid

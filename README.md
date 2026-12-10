@@ -72,7 +72,7 @@ GET .../Substitutions?$filter=IsActive eq true
 
 ```text
 POST .../WorkflowDefinitions(WorkflowDefId='WS00800238',ObjectStatus='1',ValidFrom=2020-01-01,ValidTo=9999-12-31,SequenceNumber='001',Subtype='')/SAP__self.StartWorkflow
-{"BusinessObjKey":"4500000001","InitiatorNote":"Started from the API","_Container":[{"ElementName":"RELEASECODE","ElementValue":"01"}]}
+{"BusinessObjKey":"4500000001","InitiatorNote":"Started from the API","ContainerElements":"RELEASECODE=01"}
 
 POST .../Workitems('000001234567')/SAP__self.ReserveWorkitem
 {}
@@ -86,6 +86,8 @@ POST .../Workitems('000001234567')/SAP__self.ForwardWorkitem
 POST .../Workitems('000001234567')/SAP__self.PutBackWorkitem
 {}
 ```
+
+`ContainerElements` is one `ElementName=ElementValue` pair per line. Put a real newline between pairs when you send more than one.
 
 ## Authorization
 
