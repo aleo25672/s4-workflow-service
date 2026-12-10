@@ -875,7 +875,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
             mv_flex_tab = lv_tab.
             mv_flex_col = lv_col.
             RETURN.
-          CATCH cx_sy_dynamic_osql_error cx_sy_dynamic_osql_syntax cx_sy_open_sql_error.
+          CATCH cx_sy_dynamic_osql_error cx_sy_open_sql_error.
             CONTINUE.
         ENDTRY.
       ENDLOOP.
@@ -895,7 +895,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     DATA(lv_where) = |{ mv_flex_col } = '{ lv_wf }'|.
     TRY.
         SELECT SINGLE @abap_true FROM (mv_flex_tab) INTO @rv_yes WHERE (lv_where).
-      CATCH cx_sy_dynamic_osql_error cx_sy_dynamic_osql_syntax cx_sy_open_sql_error.
+      CATCH cx_sy_dynamic_osql_error cx_sy_open_sql_error.
         CLEAR rv_yes.
     ENDTRY.
     IF rv_yes = abap_true OR strlen( lv_wf ) <= 2.
@@ -908,7 +908,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     lv_where = |{ mv_flex_col } = '{ lv_num }'|.
     TRY.
         SELECT SINGLE @abap_true FROM (mv_flex_tab) INTO @rv_yes WHERE (lv_where).
-      CATCH cx_sy_dynamic_osql_error cx_sy_dynamic_osql_syntax cx_sy_open_sql_error.
+      CATCH cx_sy_dynamic_osql_error cx_sy_open_sql_error.
         CLEAR rv_yes.
     ENDTRY.
   ENDMETHOD.
