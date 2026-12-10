@@ -958,7 +958,18 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
 
-    SELECT objtype, event, rectype FROM swe2 INTO TABLE @DATA(lt_swe2).
+    " SWETYPV reads SWFDEVENA and SWFDEVTYP. The workflow id is RECTYPEID, linked by RECTYPE.
+    TYPES:
+      BEGIN OF ty_swe,
+        objtype TYPE string,
+        event   TYPE string,
+        rectype TYPE string,
+      END OF ty_swe.
+    DATA lt_swe2 TYPE STANDARD TABLE OF ty_swe.
+    SELECT ena~objtype, ena~event, typ~rectypeid AS rectype
+      FROM swfdevena AS ena
+      INNER JOIN swfdevtyp AS typ ON typ~rectype = ena~rectype
+      INTO CORRESPONDING FIELDS OF TABLE @lt_swe2.
     DATA lt_link TYPE HASHED TABLE OF ty_link WITH UNIQUE KEY wf.
     LOOP AT lt_swe2 INTO DATA(ls_swe).
       DATA(lv_rec) = CONV zevo_ce_wf_definition-workflowdefid( to_upper( condense( |{ ls_swe-rectype }| ) ) ).
