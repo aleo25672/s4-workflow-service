@@ -914,7 +914,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD definitions.
-    SELECT otype, objid, stext, langu, istat, begda, endda, seqnr, subty
+    " HRP1000 has no SUBTY column. Infotype 1000 is keyed by language, so the definition subtype stays initial.
+    SELECT otype, objid, stext, langu, istat, begda, endda, seqnr
       FROM hrp1000
       WHERE plvar = '01'
         AND otype = 'WS'
@@ -929,7 +930,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         begda TYPE hrp1000-begda,
         endda TYPE hrp1000-endda,
         seqnr TYPE hrp1000-seqnr,
-        subty TYPE hrp1000-subty,
+        subty TYPE zevo_ce_wf_definition-subtype,
         langu TYPE sy-langu,
         stext TYPE hrp1000-stext,
       END OF ty_text.
@@ -941,7 +942,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
                        begda = ls_hrp-begda
                        endda = ls_hrp-endda
                        seqnr = ls_hrp-seqnr
-                       subty = ls_hrp-subty.
+                       subty = space.
       IF sy-subrc <> 0.
         INSERT VALUE ty_text(
           objid = ls_hrp-objid
@@ -949,7 +950,6 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
           begda = ls_hrp-begda
           endda = ls_hrp-endda
           seqnr = ls_hrp-seqnr
-          subty = ls_hrp-subty
           langu = ls_hrp-langu
           stext = ls_hrp-stext ) INTO TABLE lt_text.
       ELSEIF ls_hrp-langu = sy-langu OR ( <text>-langu <> sy-langu AND ls_hrp-langu = 'E' ).
