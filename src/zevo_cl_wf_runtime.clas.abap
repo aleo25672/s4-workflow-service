@@ -65,13 +65,13 @@ CLASS zevo_cl_wf_runtime DEFINITION
 
     CLASS-METHODS start_workflow
       IMPORTING
-        iv_workflow   TYPE string
+        iv_workflow   TYPE zevo_ce_wf_definition-workflowdefid
         iv_status     TYPE zevo_ce_wf_definition-objectstatus
         iv_valid_from TYPE zevo_ce_wf_definition-validfrom
         iv_valid_to   TYPE zevo_ce_wf_definition-validto
         iv_seqnr      TYPE zevo_ce_wf_definition-sequencenumber
         iv_subtype    TYPE zevo_ce_wf_definition-subtype
-        iv_object_key TYPE string
+        iv_object_key TYPE zevo_a_start_wf_in-businessobjkey
         iv_note       TYPE string
         it_elements   TYPE tt_element
       RETURNING
@@ -79,36 +79,36 @@ CLASS zevo_cl_wf_runtime DEFINITION
 
     CLASS-METHODS complete_decision
       IMPORTING
-        iv_wiid TYPE string
-        iv_key  TYPE string
+        iv_wiid TYPE sww_wiid
+        iv_key  TYPE zevo_a_decision_in-decisionkey
         iv_note TYPE string
       RETURNING
         VALUE(rs_out) TYPE ty_outcome.
 
     CLASS-METHODS reserve_workitem
       IMPORTING
-        iv_wiid       TYPE string
+        iv_wiid       TYPE sww_wiid
       RETURNING
         VALUE(rs_out) TYPE ty_outcome.
 
     CLASS-METHODS put_back_workitem
       IMPORTING
-        iv_wiid       TYPE string
+        iv_wiid       TYPE sww_wiid
       RETURNING
         VALUE(rs_out) TYPE ty_outcome.
 
     CLASS-METHODS forward_workitem
       IMPORTING
-        iv_wiid   TYPE string
-        iv_target TYPE string
+        iv_wiid   TYPE sww_wiid
+        iv_target TYPE zevo_a_forward_in-targetuser
         iv_note   TYPE string
       RETURNING
         VALUE(rs_out) TYPE ty_outcome.
 
     CLASS-METHODS create_substitution
       IMPORTING
-        iv_substitute TYPE string
-        iv_profile    TYPE string
+        iv_substitute TYPE zevo_ce_substitution-substituteuser
+        iv_profile    TYPE zevo_ce_substitution-profile
         iv_valid_from TYPE dats
         iv_valid_to   TYPE dats
         iv_active     TYPE abap_bool
@@ -117,8 +117,8 @@ CLASS zevo_cl_wf_runtime DEFINITION
 
     CLASS-METHODS delete_substitution
       IMPORTING
-        iv_substitute TYPE string
-        iv_profile    TYPE string
+        iv_substitute TYPE zevo_ce_substitution-substituteuser
+        iv_profile    TYPE zevo_ce_substitution-profile
         iv_valid_from TYPE dats
       RETURNING
         VALUE(rs_out) TYPE ty_outcome.
@@ -144,12 +144,12 @@ CLASS zevo_cl_wf_runtime DEFINITION
       tt_named TYPE STANDARD TABLE OF ty_named WITH EMPTY KEY,
       tt_names TYPE STANDARD TABLE OF string WITH EMPTY KEY,
       BEGIN OF ty_link,
-        wf    TYPE string,
-        obj   TYPE string,
-        event TYPE string,
+        wf    TYPE zevo_ce_wf_definition-workflowdefid,
+        obj   TYPE zevo_ce_wf_definition-businessobjtype,
+        event TYPE zevo_ce_wf_definition-eventname,
       END OF ty_link,
       BEGIN OF ty_count,
-        wf       TYPE string,
+        wf       TYPE zevo_ce_wf_definition-workflowdefid,
         ready    TYPE i,
         selected TYPE i,
         started  TYPE i,
@@ -262,9 +262,9 @@ CLASS zevo_cl_wf_runtime DEFINITION
       RETURNING VALUE(rs_head) TYPE swwwihead.
     CLASS-METHODS workflow_of
       IMPORTING iv_wiid TYPE sww_wiid
-      RETURNING VALUE(rv_wf) TYPE string.
+      RETURNING VALUE(rv_wf) TYPE zevo_ce_wf_definition-workflowdefid.
     CLASS-METHODS as_wiid
-      IMPORTING iv_raw TYPE string
+      IMPORTING iv_raw TYPE clike
       RETURNING VALUE(rv_id) TYPE sww_wiid.
     CLASS-METHODS as_stamp
       IMPORTING
@@ -273,7 +273,7 @@ CLASS zevo_cl_wf_runtime DEFINITION
       RETURNING
         VALUE(rv_stamp) TYPE timestampl.
     CLASS-METHODS open_status
-      IMPORTING iv_status TYPE string
+      IMPORTING iv_status TYPE swwwihead-wi_stat
       RETURNING VALUE(rv_yes) TYPE abap_bool.
     CLASS-METHODS can_see
       IMPORTING iv_wiid TYPE sww_wiid
@@ -289,13 +289,13 @@ CLASS zevo_cl_wf_runtime DEFINITION
       RETURNING VALUE(rt_states) TYPE swfartwista
       RAISING zcx_zevo_wf.
     CLASS-METHODS dialog_user_ok
-      IMPORTING iv_user TYPE string
+      IMPORTING iv_user TYPE syuname
       RETURNING VALUE(rv_yes) TYPE abap_bool.
     CLASS-METHODS element_allowed
       IMPORTING iv_name TYPE string
       RETURNING VALUE(rv_yes) TYPE abap_bool.
     CLASS-METHODS is_flexible
-      IMPORTING iv_wf TYPE string
+      IMPORTING iv_wf TYPE zevo_ce_wf_definition-workflowdefid
       RETURNING VALUE(rv_yes) TYPE abap_bool.
     CLASS-METHODS probe_flexible.
     CLASS-METHODS definitions
@@ -313,11 +313,11 @@ CLASS zevo_cl_wf_runtime DEFINITION
       CHANGING ct_rows TYPE tt_workitem.
     CLASS-METHODS objects_of
       IMPORTING iv_wiid TYPE sww_wiid
-      EXPORTING ev_type TYPE string
-                ev_key  TYPE string.
+      EXPORTING ev_type TYPE zevo_ce_workitem-businessobjtype
+                ev_key  TYPE zevo_ce_workitem-businessobjkey.
     CLASS-METHODS agent_of
       IMPORTING iv_wiid TYPE sww_wiid
-      RETURNING VALUE(rv_user) TYPE string.
+      RETURNING VALUE(rv_user) TYPE syuname.
     CLASS-METHODS decision_json
       IMPORTING iv_wiid TYPE sww_wiid
       RETURNING VALUE(rv_json) TYPE string.
@@ -415,8 +415,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ls_msg-msgty = 'I'.
     ls_msg-msgid = 'ZEVO_WFM'.
     ls_msg-msgno = '020'.
-    ls_msg-msgv1 = iv_code.
-    ls_msg-msgv2 = iv_id.
+    ls_msg-msgv1 = CONV symsgv( iv_code ).
+    ls_msg-msgv2 = CONV symsgv( iv_id ).
     CALL FUNCTION 'BAL_LOG_MSG_ADD'
       EXPORTING i_log_handle = lv_handle i_s_msg = ls_msg
       EXCEPTIONS OTHERS = 1.
@@ -426,21 +426,24 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD fail.
+    DATA(lv_v1) = CONV symsgv( iv_v1 ).
+    DATA(lv_v2) = CONV symsgv( iv_v2 ).
     rs_out-ok = abap_false.
     rs_out-msgid = 'ZEVO_WFM'.
     rs_out-msgno = iv_msgno.
-    rs_out-msgv1 = iv_v1.
-    rs_out-msgv2 = iv_v2.
-    MESSAGE ID 'ZEVO_WFM' TYPE 'E' NUMBER iv_msgno WITH iv_v1 iv_v2 INTO rs_out-message.
+    rs_out-msgv1 = lv_v1.
+    rs_out-msgv2 = lv_v2.
+    MESSAGE ID 'ZEVO_WFM' TYPE 'E' NUMBER iv_msgno WITH lv_v1 lv_v2 INTO rs_out-message.
   ENDMETHOD.
 
   METHOD done.
+    DATA(lv_v1) = CONV symsgv( iv_v1 ).
     rs_out-ok = abap_true.
     rs_out-msgid = 'ZEVO_WFM'.
     rs_out-msgno = iv_msgno.
-    rs_out-msgv1 = iv_v1.
+    rs_out-msgv1 = lv_v1.
     rs_out-wiid = iv_wiid.
-    MESSAGE ID 'ZEVO_WFM' TYPE 'S' NUMBER iv_msgno WITH iv_v1 INTO rs_out-message.
+    MESSAGE ID 'ZEVO_WFM' TYPE 'S' NUMBER iv_msgno WITH lv_v1 INTO rs_out-message.
   ENDMETHOD.
 
   METHOD names.
@@ -711,10 +714,10 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       ENDIF.
       DATA(lv_task) = condense( |{ ls_head-wi_rh_task }| ).
       IF ls_head-wi_type = 'F' OR ( strlen( lv_task ) >= 2 AND lv_task(2) = 'WS' ).
-        rv_wf = lv_task.
-        IF strlen( rv_wf ) >= 2 AND rv_wf(2) <> 'WS' AND strlen( rv_wf ) <= 8.
-          rv_wf = |WS{ rv_wf }|.
-        ENDIF.
+      rv_wf = lv_task.
+      IF strlen( rv_wf ) >= 2 AND rv_wf(2) <> 'WS' AND strlen( rv_wf ) <= 8.
+        rv_wf = |WS{ condense( rv_wf ) }|.
+      ENDIF.
         RETURN.
       ENDIF.
       IF ls_head-wi_chckwi IS INITIAL OR ls_head-wi_chckwi = lv_id.
@@ -726,7 +729,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
 
   METHOD as_wiid.
     TRY.
-        rv_id = |{ condense( iv_raw ) ALPHA = IN }|.
+        rv_id = CONV sww_wiid( |{ condense( iv_raw ) ALPHA = IN }| ).
       CATCH cx_sy_conversion_error.
         CLEAR rv_id.
     ENDTRY.
@@ -804,7 +807,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
           lv_specific = abap_false.
           EXIT.
         ENDIF.
-        APPEND VALUE #( sign = 'I' option = 'EQ' low = to_upper( condense( ls_range-low ) ) ) TO rt_states.
+        APPEND VALUE #( sign = 'I' option = 'EQ' low = CONV swwwihead-wi_stat( to_upper( condense( ls_range-low ) ) ) ) TO rt_states.
       ENDLOOP.
     ENDIF.
     IF lv_specific = abap_false OR rt_states IS INITIAL.
@@ -821,7 +824,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dialog_user_ok.
-    DATA(lv_user) = to_upper( condense( iv_user ) ).
+    DATA(lv_user) = CONV syuname( to_upper( condense( iv_user ) ) ).
     IF lv_user IS INITIAL OR lv_user = sy-uname.
       RETURN.
     ENDIF.
@@ -880,23 +883,25 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_flexible.
-    IF iv_wf IS INITIAL OR NOT iv_wf CO 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.
+    " Fixed-length ids keep trailing blanks. The checks and the SQL literal use the trimmed id.
+    DATA(lv_wf) = CONV string( iv_wf ).
+    IF lv_wf IS INITIAL OR NOT lv_wf CO 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.
       RETURN.
     ENDIF.
     probe_flexible( ).
     IF mv_flex_tab IS INITIAL OR mv_flex_col IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(lv_where) = |{ mv_flex_col } = '{ iv_wf }'|.
+    DATA(lv_where) = |{ mv_flex_col } = '{ lv_wf }'|.
     TRY.
         SELECT SINGLE @abap_true FROM (mv_flex_tab) INTO @rv_yes WHERE (lv_where).
       CATCH cx_sy_dynamic_osql_error cx_sy_dynamic_osql_syntax cx_sy_open_sql_error.
         CLEAR rv_yes.
     ENDTRY.
-    IF rv_yes = abap_true OR strlen( iv_wf ) <= 2.
+    IF rv_yes = abap_true OR strlen( lv_wf ) <= 2.
       RETURN.
     ENDIF.
-    DATA(lv_num) = iv_wf+2.
+    DATA(lv_num) = lv_wf+2.
     IF NOT lv_num CO '0123456789'.
       RETURN.
     ENDIF.
@@ -956,17 +961,20 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     SELECT objtype, event, rectype FROM swe2 INTO TABLE @DATA(lt_swe2).
     DATA lt_link TYPE HASHED TABLE OF ty_link WITH UNIQUE KEY wf.
     LOOP AT lt_swe2 INTO DATA(ls_swe).
-      DATA(lv_rec) = to_upper( condense( |{ ls_swe-rectype }| ) ).
+      DATA(lv_rec) = CONV zevo_ce_wf_definition-workflowdefid( to_upper( condense( |{ ls_swe-rectype }| ) ) ).
       IF strlen( lv_rec ) < 2 OR lv_rec(2) <> 'WS'.
         CONTINUE.
       ENDIF.
       IF NOT line_exists( lt_link[ wf = lv_rec ] ).
-        INSERT VALUE ty_link( wf = lv_rec obj = condense( |{ ls_swe-objtype }| ) event = condense( |{ ls_swe-event }| ) ) INTO TABLE lt_link.
+        INSERT VALUE ty_link(
+          wf = lv_rec
+          obj = CONV zevo_ce_wf_definition-businessobjtype( condense( |{ ls_swe-objtype }| ) )
+          event = CONV zevo_ce_wf_definition-eventname( condense( |{ ls_swe-event }| ) ) ) INTO TABLE lt_link.
       ENDIF.
     ENDLOOP.
 
     LOOP AT lt_text INTO DATA(ls_text).
-      DATA(lv_wf) = condense( |WS{ ls_text-objid }| ).
+      DATA(lv_wf) = CONV zevo_ce_wf_definition-workflowdefid( condense( |WS{ ls_text-objid }| ) ).
       DATA(ls_row) = VALUE zevo_ce_wf_definition(
         workflowdefid = lv_wf
         objectstatus = ls_text-istat
@@ -1266,7 +1274,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       IF lv_len > 255.
         lv_len = 255.
       ENDIF.
-      APPEND iv_note+lv_off(lv_len) TO rt_lines.
+      APPEND CONV soli( iv_note+lv_off(lv_len) ) TO rt_lines.
       lv_off = lv_off + lv_len.
     ENDWHILE.
   ENDMETHOD.
@@ -1283,7 +1291,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     DATA lt_txt TYPE soli_tab.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
     DATA lv_rc TYPE i.
-    ls_header-file_name = iv_name.
+    ls_header-file_name = CONV swr_att_header-file_name( iv_name ).
     ls_header-file_type = 'T'.
     ls_header-language = sy-langu.
     lt_txt = note_lines( iv_note ).
@@ -1306,7 +1314,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     IF is_power( ) = abap_false OR in_personal( iv_wiid ) = abap_true.
       RETURN.
     ENDIF.
-    log_event( iv_code = iv_code iv_id = |{ iv_wiid }/{ workflow_of( iv_wiid ) }| ).
+    log_event( iv_code = iv_code iv_id = |{ iv_wiid }/{ condense( workflow_of( iv_wiid ) ) }| ).
   ENDMETHOD.
 
   METHOD select_definitions.
@@ -1510,11 +1518,11 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   METHOD start_workflow.
     reset( ).
     IF is_power( ) = abap_false.
-      log_event( iv_code = 'AUTH_REJECT' iv_id = iv_workflow ).
+      log_event( iv_code = 'AUTH_REJECT' iv_id = |{ condense( iv_workflow ) }| ).
       rs_out = fail( iv_msgno = '001' ).
       RETURN.
     ENDIF.
-    DATA(lv_wf) = to_upper( condense( iv_workflow ) ).
+    DATA(lv_wf) = CONV zevo_ce_wf_definition-workflowdefid( to_upper( condense( iv_workflow ) ) ).
     DATA(lt_def) = definitions( ).
     READ TABLE lt_def INTO DATA(ls_def) WITH KEY
       workflowdefid = lv_wf
@@ -1524,8 +1532,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       sequencenumber = iv_seqnr
       subtype = iv_subtype.
     IF sy-subrc <> 0 OR ls_def-istechnicallystartable = abap_false.
-      log_event( iv_code = 'START_REJECT' iv_id = lv_wf ).
-      rs_out = fail( iv_msgno = '003' iv_v1 = lv_wf ).
+      log_event( iv_code = 'START_REJECT' iv_id = |{ condense( lv_wf ) }| ).
+      rs_out = fail( iv_msgno = '003' iv_v1 = |{ condense( lv_wf ) }| ).
       RETURN.
     ENDIF.
     IF strlen( iv_note ) > c_max_note.
@@ -1540,7 +1548,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     LOOP AT lt_in INTO DATA(ls_el).
       IF element_allowed( ls_el-name ) = abap_false.
-        log_event( iv_code = 'ELEMENT_REJECT' iv_id = lv_wf ).
+        log_event( iv_code = 'ELEMENT_REJECT' iv_id = |{ condense( lv_wf ) }| ).
         rs_out = fail( iv_msgno = '004' ).
         RETURN.
       ENDIF.
@@ -1548,14 +1556,18 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         rs_out = fail( iv_msgno = '015' ).
         RETURN.
       ENDIF.
-      APPEND VALUE swr_cont( element = to_upper( condense( ls_el-name ) ) value = ls_el-value ) TO lt_cont.
+      APPEND VALUE swr_cont(
+        element = CONV swr_cont-element( to_upper( condense( ls_el-name ) ) )
+        value = CONV swr_cont-value( ls_el-value ) ) TO lt_cont.
     ENDLOOP.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
     DATA lv_rc TYPE i.
     DATA lv_new TYPE sww_wiid.
+    DATA lv_task TYPE swr_struct-task.
+    lv_task = lv_wf.
     CALL FUNCTION 'SAP_WAPI_START_WORKFLOW'
       EXPORTING
-        task = lv_wf
+        task = lv_task
         language = sy-langu
         do_commit = abap_false
         user = sy-uname
@@ -1572,7 +1584,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RETURN.
     ENDIF.
     add_note( iv_wiid = lv_new iv_name = 'INITIATOR_NOTE.TXT' iv_note = iv_note ).
-    rs_out = done( iv_msgno = '018' iv_v1 = lv_wf iv_wiid = lv_new ).
+    rs_out = done( iv_msgno = '018' iv_v1 = |{ condense( lv_wf ) }| iv_wiid = lv_new ).
   ENDMETHOD.
 
   METHOD complete_decision.
@@ -1584,16 +1596,16 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     DATA(ls_head) = header_of( lv_id ).
     IF ls_head-wi_stat <> 'READY' AND ls_head-wi_stat <> 'SELECTED' AND ls_head-wi_stat <> 'STARTED'.
-      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      rs_out = fail( iv_msgno = '008' iv_v1 = |{ lv_id }| ).
       RETURN.
     ENDIF.
     DATA(lv_json) = decision_json( lv_id ).
     IF lv_json IS INITIAL.
-      rs_out = fail( iv_msgno = '013' iv_v1 = lv_id ).
+      rs_out = fail( iv_msgno = '013' iv_v1 = |{ lv_id }| ).
       RETURN.
     ENDIF.
-    DATA(lv_key) = to_upper( condense( iv_key ) ).
-    IF lv_key IS INITIAL OR lv_json NS |"{ lv_key }"|.
+    DATA(lv_key) = CONV zevo_a_decision_in-decisionkey( to_upper( condense( iv_key ) ) ).
+    IF lv_key IS INITIAL OR lv_json NS |"{ condense( lv_key ) }"|.
       rs_out = fail( iv_msgno = '005' ).
       RETURN.
     ENDIF.
@@ -1621,7 +1633,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RETURN.
     ENDIF.
     power_touch( iv_code = 'POWER_DECISION' iv_wiid = lv_id ).
-    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = |{ lv_id }| iv_wiid = lv_id ).
   ENDMETHOD.
 
   METHOD reserve_workitem.
@@ -1632,7 +1644,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF header_of( lv_id )-wi_stat <> 'READY'.
-      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      rs_out = fail( iv_msgno = '008' iv_v1 = |{ lv_id }| ).
       RETURN.
     ENDIF.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
@@ -1647,7 +1659,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RETURN.
     ENDIF.
     power_touch( iv_code = 'POWER_RESERVE' iv_wiid = lv_id ).
-    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = |{ lv_id }| iv_wiid = lv_id ).
   ENDMETHOD.
 
   METHOD put_back_workitem.
@@ -1658,7 +1670,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF header_of( lv_id )-wi_stat <> 'SELECTED'.
-      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      rs_out = fail( iv_msgno = '008' iv_v1 = |{ lv_id }| ).
       RETURN.
     ENDIF.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
@@ -1673,7 +1685,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RETURN.
     ENDIF.
     power_touch( iv_code = 'POWER_PUTBACK' iv_wiid = lv_id ).
-    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = |{ lv_id }| iv_wiid = lv_id ).
   ENDMETHOD.
 
   METHOD forward_workitem.
@@ -1685,16 +1697,16 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     DATA(ls_head) = header_of( lv_id ).
     IF ls_head-wi_stat <> 'READY' AND ls_head-wi_stat <> 'SELECTED'.
-      rs_out = fail( iv_msgno = '008' iv_v1 = lv_id ).
+      rs_out = fail( iv_msgno = '008' iv_v1 = |{ lv_id }| ).
       RETURN.
     ENDIF.
-    DATA(lv_target) = to_upper( condense( iv_target ) ).
+    DATA(lv_target) = CONV syuname( to_upper( condense( iv_target ) ) ).
     IF lv_target IS INITIAL.
       rs_out = fail( iv_msgno = '017' ).
       RETURN.
     ENDIF.
     IF dialog_user_ok( lv_target ) = abap_false.
-      rs_out = fail( iv_msgno = '006' iv_v1 = lv_target ).
+      rs_out = fail( iv_msgno = '006' iv_v1 = |{ condense( lv_target ) }| ).
       RETURN.
     ENDIF.
     IF add_note( iv_wiid = lv_id iv_name = 'FORWARD_NOTE.TXT' iv_note = iv_note ) = abap_false.
@@ -1704,7 +1716,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     DATA lt_agents TYPE STANDARD TABLE OF swragent.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
     DATA lv_rc TYPE i.
-    APPEND VALUE swragent( otype = 'US' objid = lv_target ) TO lt_agents.
+    APPEND VALUE swragent( otype = 'US' objid = CONV swragent-objid( lv_target ) ) TO lt_agents.
     CALL FUNCTION 'SAP_WAPI_FORWARD_WORKITEM'
       EXPORTING
         workitem_id = lv_id
@@ -1719,11 +1731,11 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       EXCEPTIONS
         OTHERS = 1.
     IF sy-subrc <> 0 OR lv_rc <> 0.
-      rs_out = fail( iv_msgno = '007' iv_v1 = lv_id ).
+      rs_out = fail( iv_msgno = '007' iv_v1 = |{ lv_id }| ).
       RETURN.
     ENDIF.
     power_touch( iv_code = 'POWER_FORWARD' iv_wiid = lv_id ).
-    rs_out = done( iv_msgno = '019' iv_v1 = lv_id iv_wiid = lv_id ).
+    rs_out = done( iv_msgno = '019' iv_v1 = |{ lv_id }| iv_wiid = lv_id ).
   ENDMETHOD.
 
   METHOD create_substitution.
@@ -1733,14 +1745,14 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       rs_out = fail( iv_msgno = '001' ).
       RETURN.
     ENDIF.
-    DATA(lv_user) = to_upper( condense( iv_substitute ) ).
-    DATA(lv_profile) = to_upper( condense( iv_profile ) ).
+    DATA(lv_user) = CONV syuname( to_upper( condense( iv_substitute ) ) ).
+    DATA(lv_profile) = CONV zevo_ce_substitution-profile( to_upper( condense( iv_profile ) ) ).
     IF lv_user = sy-uname.
       rs_out = fail( iv_msgno = '010' ).
       RETURN.
     ENDIF.
     IF dialog_user_ok( lv_user ) = abap_false.
-      rs_out = fail( iv_msgno = '006' iv_v1 = lv_user ).
+      rs_out = fail( iv_msgno = '006' iv_v1 = |{ condense( lv_user ) }| ).
       RETURN.
     ENDIF.
     IF iv_valid_from IS INITIAL OR iv_valid_to IS INITIAL OR iv_valid_to < iv_valid_from.
@@ -1768,7 +1780,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
       RETURN.
     ENDIF.
-    rs_out = done( iv_msgno = '022' iv_v1 = lv_user ).
+    rs_out = done( iv_msgno = '022' iv_v1 = |{ condense( lv_user ) }| ).
   ENDMETHOD.
 
   METHOD delete_substitution.
@@ -1778,8 +1790,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       rs_out = fail( iv_msgno = '001' ).
       RETURN.
     ENDIF.
-    DATA(lv_user) = to_upper( condense( iv_substitute ) ).
-    DATA(lv_profile) = to_upper( condense( iv_profile ) ).
+    DATA(lv_user) = CONV syuname( to_upper( condense( iv_substitute ) ) ).
+    DATA(lv_profile) = CONV zevo_ce_substitution-profile( to_upper( condense( iv_profile ) ) ).
     DATA lt_sub TYPE STANDARD TABLE OF swr_substitute.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
     DATA lv_end TYPE dats.
@@ -1806,8 +1818,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       IF <from> IS ASSIGNED.
         lv_from = <from>.
       ENDIF.
-      DATA(lv_row_user) = COND string( WHEN <user> IS ASSIGNED THEN to_upper( condense( |{ <user> }| ) ) ).
-      DATA(lv_row_profile) = COND string( WHEN <profile> IS ASSIGNED THEN to_upper( condense( |{ <profile> }| ) ) ).
+      DATA(lv_row_user) = COND syuname( WHEN <user> IS ASSIGNED THEN to_upper( condense( |{ <user> }| ) ) ).
+      DATA(lv_row_profile) = COND zevo_ce_substitution-profile( WHEN <profile> IS ASSIGNED THEN to_upper( condense( |{ <profile> }| ) ) ).
       IF lv_row_user = lv_user AND lv_row_profile = lv_profile AND lv_from = iv_valid_from.
         lv_found = abap_true.
         IF <to> IS ASSIGNED.
@@ -1841,7 +1853,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       rs_out = wapi_failed( it_msg = lt_msg iv_rc = COND #( WHEN lv_rc = 0 THEN 1 ELSE lv_rc ) ).
       RETURN.
     ENDIF.
-    rs_out = done( iv_msgno = '023' iv_v1 = iv_substitute ).
+    rs_out = done( iv_msgno = '023' iv_v1 = |{ condense( iv_substitute ) }| ).
   ENDMETHOD.
 
 ENDCLASS.

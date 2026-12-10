@@ -106,7 +106,6 @@ Pull, and on the object list:
 
 | Object | What to do |
 |---|---|
-| `PFCG ZEVO_WF_POWER`, `PFCG ZEVO_WF_TASK` | Leave unchecked. abapGit reports object type `PFCG` as not supported. Create these roles in PFCG after the pull. |
 | `G4BA ZEVO_SB_WORKFLOW_V4` | Leave unchecked when the action is **Delete local object**. Publishing the binding creates this OData V4 service group. It is not in git. Deleting it removes the published endpoint, and the next publish creates it again. |
 | `SUSH` ending in `HT` | Leave unchecked when the action is **Delete local object**. This is the authorization assignment for that service group. It is created locally and is not in git. |
 | `MSAG ZEVO_WFM`, `SRVB ZEVO_SB_WORKFLOW_V4`, `SRVD ZEVO_SD_WORKFLOW_EXT`, `SUSC ZEVW` | Overwrite the local object when abapGit shows a difference. |
@@ -119,7 +118,7 @@ If ADT refuses to publish because the client is a customizing client, publish th
 
 ### Create the roles in PFCG
 
-Do this after the pull, when authorization object `ZEVO_WF` and service binding `ZEVO_SB_WORKFLOW_V4` exist. Build `ZEVO_WF_TASK` in full, then copy it to `ZEVO_WF_POWER` and change one field. The files `src/zevo_wf_task.pfcg.xml` and `src/zevo_wf_power.pfcg.xml` record the same result.
+The roles are not in the repository. Create them manually in transaction PFCG after the pull, when authorization object `ZEVO_WF` and service binding `ZEVO_SB_WORKFLOW_V4` exist. Build `ZEVO_WF_TASK` in full, then copy it to `ZEVO_WF_POWER` and change one field.
 
 #### Role ZEVO_WF_TASK
 
