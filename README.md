@@ -22,7 +22,7 @@ Work-item queries accept a `Status` equality filter. Without one, the list cover
 
 ## Authorization
 
-Authorization object `ZEVO_WF`, field `ZEVO_ACT`:
+Authorization class `ZEVW`. Authorization object `ZEVO_WF`, field `ZEVO_ACT`:
 
 | Role | Activity | Scope |
 |---|---|---|
