@@ -497,7 +497,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       ASSIGN COMPONENT ls_filter-name OF STRUCTURE is_row TO FIELD-SYMBOL(<val>).
       IF sy-subrc <> 0.
         RAISE EXCEPTION TYPE zcx_zevo_wf
-          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = CONV symsgv( ls_filter-name ).
       ENDIF.
       DATA(lv_kind) = COND c( WHEN ls_filter-name CP 'IS*' THEN 'B'
                               WHEN ls_filter-name CP '*FROM' OR ls_filter-name CP '*TO' OR ls_filter-name = 'VALIDFROM' OR ls_filter-name = 'VALIDTO' THEN 'D'
@@ -517,7 +517,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
                                       OR lv_option = 'LE' OR lv_option = 'LT'
                                       OR lv_option = 'BT' ) ).
           RAISE EXCEPTION TYPE zcx_zevo_wf
-            EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+            EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = CONV symsgv( ls_filter-name ).
         ENDIF.
         DATA(lv_low) = canon( iv_value = ls_range-low iv_kind = lv_kind ).
         DATA(lv_high) = canon( iv_value = ls_range-high iv_kind = lv_kind ).
@@ -538,7 +538,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
           WHEN 'BT'.
             IF lv_high IS INITIAL.
               RAISE EXCEPTION TYPE zcx_zevo_wf
-                EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+                EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = CONV symsgv( ls_filter-name ).
             ENDIF.
             lv_match = xsdbool( lv_actual >= lv_low AND lv_actual <= lv_high ).
         ENDCASE.
@@ -569,7 +569,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     LOOP AT lt_filters INTO DATA(ls_filter).
       IF NOT line_exists( lt_allowed[ table_line = ls_filter-name ] ).
         RAISE EXCEPTION TYPE zcx_zevo_wf
-          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = ls_filter-name.
+          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = CONV symsgv( ls_filter-name ).
       ENDIF.
     ENDLOOP.
     DATA lr_keep TYPE REF TO data.
@@ -592,7 +592,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       DATA(lv_sort) = to_upper( ls_sort-element_name ).
       IF NOT line_exists( lt_allowed[ table_line = lv_sort ] ).
         RAISE EXCEPTION TYPE zcx_zevo_wf
-          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = lv_sort.
+          EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = CONV symsgv( lv_sort ).
       ENDIF.
       INSERT lv_sort INTO TABLE lt_rev.
       TRY.
@@ -603,7 +603,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
           ENDIF.
         CATCH cx_sy_itab_dyn_loop.
           RAISE EXCEPTION TYPE zcx_zevo_wf
-            EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = lv_sort.
+            EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = CONV symsgv( lv_sort ).
       ENDTRY.
     ENDLOOP.
 
