@@ -2,10 +2,10 @@
 
 OData V4 adapter for SAP Business Workflow. Callers list workflow definitions, work items, and their own substitutions, and they start workflows or act on work items through one service. The SAP package is `ZEVO_WORKFLOW_API`.
 
-Published binding: `ZEVO_SB_WORKFLOW_V4` (OData V4, A2X), service `ZEVO_SD_WORKFLOW_EXT`.
+Published binding: `ZEVO_SB_WORKFLOW_V4`, service `ZEVO_SD_WORKFLOW_EXT` version `0001`. The binding imported from this repository is OData V4 UI, so the service root uses `srvd`.
 
 ```text
-/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd_a2x/sap/zevo_sd_workflow_ext/0001/
+/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd/sap/zevo_sd_workflow_ext/0001/
 ```
 
 ## API
@@ -22,11 +22,29 @@ Work-item queries accept a `Status` equality filter. Without one, the list cover
 
 ## Try the service
 
-Replace `<host>` with the system host. Sign in as a user with `ZEVO_WF_TASK` or `ZEVO_WF_POWER`. The service root is:
+Replace `<host>` with the system host. Sign in as a user with `ZEVO_WF_TASK` or `ZEVO_WF_POWER`.
+
+The repository segment in the URL follows the binding type in ADT:
+
+| Binding type in ADT | Repository in the URL |
+|---|---|
+| OData V4 - UI | `srvd` |
+| OData V4 - Web API | `srvd_a2x` |
+
+The binding imported from git publishes as **OData V4 - UI**. Use:
 
 ```text
-https://<host>/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd_a2x/sap/zevo_sd_workflow_ext/0001
+https://<host>/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd/sap/zevo_sd_workflow_ext/0001
 ```
+
+A Web API binding uses the same path with `srvd_a2x` in place of `srvd`. Transaction `/IWFND/V4_ADMIN` shows which repository is assigned: open group `ZEVO_SB_WORKFLOW_V4` and read its services. `SRVD` is the UI repository. `SRVD_A2X` is the Web API repository.
+
+These two responses are configuration errors, solved by publishing the matching binding:
+
+| Message | Meaning |
+|---|---|
+| `/IWBEP/CM_V4_COS/014` Service group `ZEVO_SB_WORKFLOW_V4` not published | Publish the binding in ADT, or publish the group in `/IWFND/V4_ADMIN` with system alias `LOCAL`. |
+| `/IWBEP/CM_V4_COS/136` Service `ZEVO_SD_WORKFLOW_EXT` repository `SRVD_A2X` is not assigned to the group | The call used the Web API URL and the group only has the UI service. Call the `srvd` URL, or publish a binding whose type is OData V4 - Web API. |
 
 ```text
 GET .../WorkflowDefinitions?$top=20&$select=WorkflowDefId,ObjectStatus,ValidFrom,ValidTo,SequenceNumber,Subtype,WorkflowName,IsTechnicallyStartable
@@ -95,29 +113,50 @@ Pull, and on the object list:
 
 If the pull stops on `SUSC ZEVW` with message TK103 ("This syntax cannot be used for an object name"), create the class before the next pull. Transaction SU21 opens the list of authorization classes. Open the Create dropdown (the blank-page button) and choose Object Class. Class `ZEVW`, text `ZEVW workflow`, package of the linked repository. Pull again and overwrite `ZEVW`.
 
-After a successful pull, activate the imported objects. Open service binding `ZEVO_SB_WORKFLOW_V4` in ADT and publish it. The binding is OData V4 and exposes service definition `ZEVO_SD_WORKFLOW_EXT`, version `0001`. Publishing creates the local `G4BA` service group and the `SUSH` assignment. Later pulls will offer to delete those two objects; leave them unchecked.
+After a successful pull, activate the imported objects. Open service binding `ZEVO_SB_WORKFLOW_V4` in ADT. Its binding type is **OData V4 - UI**, and it exposes service definition `ZEVO_SD_WORKFLOW_EXT`, version `0001`. Choose **Publish**. Publishing creates the local `G4BA` service group and the `SUSH` assignment. Later pulls will offer to delete those two objects; leave them unchecked.
+
+If ADT refuses to publish because the client is a customizing client, publish the group in transaction `/IWFND/V4_ADMIN`: select service group `ZEVO_SB_WORKFLOW_V4`, system alias `LOCAL`, and publish. Confirm in that transaction that service `ZEVO_SD_WORKFLOW_EXT` version `0001` is listed for repository `SRVD`.
 
 ### Create the roles in PFCG
 
-Do this after the pull, when authorization object `ZEVO_WF` and service binding `ZEVO_SB_WORKFLOW_V4` exist. Create `ZEVO_WF_TASK` first, then `ZEVO_WF_POWER`. The two roles are the same except the description and the value of `ZEVO_ACT`.
+Do this after the pull, when authorization object `ZEVO_WF` and service binding `ZEVO_SB_WORKFLOW_V4` exist. Build `ZEVO_WF_TASK` in full, then copy it to `ZEVO_WF_POWER` and change one field. The files `src/zevo_wf_task.pfcg.xml` and `src/zevo_wf_power.pfcg.xml` record the same result.
 
-1. Start transaction PFCG. Enter the role name and choose **Create Single Role**.
-2. On **Description**, enter the text from the table below and save.
-3. Open the **Menu** tab. Choose the insert-node menu, then **Folder**, and name the folder `ZEVO workflow`.
-4. Select that folder. Choose the insert-node menu, then **Authorization Default**. Choose **TADIR Service**. Object type `SRVB`, object name `ZEVO_SB_WORKFLOW_V4`. The node text is `ZEVO workflow OData V4`. Save the menu.
-5. Open the **Authorizations** tab and choose **Change Authorization Data**. Accept the proposed profile name.
-6. The menu step proposes `S_SERVICE`. Set `SRV_TYPE` to `HT` and `SRV_NAME` to `ZEVO_SB_WORKFLOW_V4`. `HT` is the service type for an OData V4 service group.
-7. Choose **Manually** and add `ZEVO_WF`. Set `ZEVO_ACT` to `TASK` for `ZEVO_WF_TASK`, or to `POWER` for `ZEVO_WF_POWER`.
-8. Choose **Manually** again and add `S_WF_WI`. Set `WI_TYPE` to `*` and `ACTVT` to `02` and `03`.
-9. Choose **Generate**. The status on the Authorizations tab turns green.
-10. Open the **User** tab, enter the users, and run **User comparison** so the generated profile is assigned.
+#### Role ZEVO_WF_TASK
+
+1. Start transaction PFCG. In **Role**, enter `ZEVO_WF_TASK`. Choose **Create Single Role**.
+2. The **Description** tab opens. In **Description**, enter `ZEVO workflow task user`. Save. If a customizing request is requested, use the request for this client.
+3. Open the **Menu** tab. Select the role root. From the insert-node button, choose **Folder**. Folder name: `ZEVO workflow`. Enter.
+4. Select the folder `ZEVO workflow`. From the same insert-node button, choose **Authorization Default**.
+5. In the authorization-default popup, choose **TADIR Service**. Object type `SRVB`. Object name `ZEVO_SB_WORKFLOW_V4`. Continue.
+6. The new menu node is the service binding. Set its text to `ZEVO workflow OData V4` if the default text is empty. Save the menu.
+7. Open the **Authorizations** tab. Choose **Change Authorization Data**. On the profile-name popup, accept the proposed profile name and continue. Profile names are limited to 12 characters; the proposal is the one to keep.
+8. If a popup asks to import the menu authorizations, confirm. That import adds `S_SERVICE`.
+9. Open `S_SERVICE`. Set `SRV_TYPE` to `HT` and `SRV_NAME` to `ZEVO_SB_WORKFLOW_V4`. `HT` is the service type of an OData V4 service group. Save the field values.
+10. If `S_SERVICE` is absent, choose **Manually**, enter object `S_SERVICE`, and maintain the two fields as in the previous step.
+11. Choose **Manually**, enter object `ZEVO_WF`, and continue. In the authorization tree the object sits under class `ZEVW`. Open field `ZEVO_ACT` and enter `TASK`. The field has fixed values `TASK` and `POWER`; F4 lists them.
+12. Choose **Manually**, enter object `S_WF_WI`, and continue. Open `WI_TYPE` and enter `*`. Open `ACTVT` and select `02` (Change) and `03` (Display).
+13. Choose **Generate**. Confirm the profile name. The Authorizations tab status turns green. Save.
+14. Open the **User** tab. Enter the task users. Choose **User comparison**, then **Complete comparison**. The generated profile is written to those users.
+
+#### Role ZEVO_WF_POWER
+
+1. In PFCG, enter `ZEVO_WF_TASK` and choose **Copy role**.
+2. Target role: `ZEVO_WF_POWER`. Copy the menu, authorizations, and users only if the same people should have both roles. For a separate power-user list, copy the menu and authorizations and leave the user list empty.
+3. Open `ZEVO_WF_POWER` in change mode. On **Description**, set the text to `ZEVO workflow power user`. Save.
+4. Open **Authorizations** → **Change Authorization Data**. Open `ZEVO_WF` / `ZEVO_ACT` and replace `TASK` with `POWER`. Leave `S_SERVICE` and `S_WF_WI` as they were copied.
+5. Choose **Generate** and save.
+6. On the **User** tab, enter the power users and run **Complete comparison** again.
 
 | | `ZEVO_WF_TASK` | `ZEVO_WF_POWER` |
 |---|---|---|
 | Description | ZEVO workflow task user | ZEVO workflow power user |
 | `ZEVO_WF` / `ZEVO_ACT` | `TASK` | `POWER` |
+| `S_WF_WI` / `WI_TYPE` | `*` | `*` |
+| `S_WF_WI` / `ACTVT` | `02` and `03` | `02` and `03` |
+| `S_SERVICE` / `SRV_TYPE` | `HT` | `HT` |
+| `S_SERVICE` / `SRV_NAME` | `ZEVO_SB_WORKFLOW_V4` | `ZEVO_SB_WORKFLOW_V4` |
 
-Assign `ZEVO_WF_TASK` to task users and `ZEVO_WF_POWER` to users who monitor and act on open work items. Both roles keep `S_WF_WI` and `S_SERVICE` as in steps 6 and 8. The files `src/zevo_wf_task.pfcg.xml` and `src/zevo_wf_power.pfcg.xml` are the same specification.
+Assign `ZEVO_WF_TASK` to task users and `ZEVO_WF_POWER` to users who monitor and act on open work items. A user who should do both needs both roles.
 
 ## Repository
 
