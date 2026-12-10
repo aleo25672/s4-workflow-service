@@ -2,10 +2,10 @@
 <abapGit version="v1.0.0" serializer="LCL_OBJECT_AUTH" serializer_version="v1.0.0">
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
   <asx:values>
-   <AUTH>
+   <AUTHX>
     <FIELDNAME>ZEVO_ACT</FIELDNAME>
     <ROLLNAME>ZEVO_ACT</ROLLNAME>
-   </AUTH>
+   </AUTHX>
   </asx:values>
  </asx:abap>
 </abapGit>
