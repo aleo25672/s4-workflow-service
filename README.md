@@ -2,10 +2,10 @@
 
 OData V4 adapter for SAP Business Workflow. Callers list workflow definitions, work items, and their own substitutions, and they start workflows or act on work items through one service. The SAP package is `ZEVO_WORKFLOW_API`.
 
-Published binding: `ZEVO_SB_WORKFLOW_V4`, service `ZEVO_SD_WORKFLOW_EXT` version `0001`. The binding imported from this repository is OData V4 UI, so the service root uses `srvd`.
+Published binding: `ZEVO_SB_WORKFLOW_V4`, service `ZEVO_SD_WORKFLOW_EXT` version `0001`. The binding is OData V4 - Web API, so the service root uses `srvd_a2x`.
 
 ```text
-/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd/sap/zevo_sd_workflow_ext/0001/
+/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd_a2x/sap/zevo_sd_workflow_ext/0001/
 ```
 
 ## API
@@ -31,20 +31,20 @@ The repository segment in the URL follows the binding type in ADT:
 | OData V4 - UI | `srvd` |
 | OData V4 - Web API | `srvd_a2x` |
 
-The binding imported from git publishes as **OData V4 - UI**. Use:
+The binding publishes as **OData V4 - Web API**. Use:
 
 ```text
-https://<host>/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd/sap/zevo_sd_workflow_ext/0001
+https://<host>/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd_a2x/sap/zevo_sd_workflow_ext/0001
 ```
 
-A Web API binding uses the same path with `srvd_a2x` in place of `srvd`. Transaction `/IWFND/V4_ADMIN` shows which repository is assigned: open group `ZEVO_SB_WORKFLOW_V4` and read its services. `SRVD` is the UI repository. `SRVD_A2X` is the Web API repository.
+Transaction `/IWFND/V4_ADMIN` shows which repository is assigned: open group `ZEVO_SB_WORKFLOW_V4` and read its services. `SRVD_A2X` is the Web API repository. `SRVD` is the UI repository.
 
 These two responses are configuration errors, solved by publishing the matching binding:
 
 | Message | Meaning |
 |---|---|
 | `/IWBEP/CM_V4_COS/014` Service group `ZEVO_SB_WORKFLOW_V4` not published | Publish the binding in ADT, or publish the group in `/IWFND/V4_ADMIN` with system alias `LOCAL`. |
-| `/IWBEP/CM_V4_COS/136` Service `ZEVO_SD_WORKFLOW_EXT` repository `SRVD_A2X` is not assigned to the group | The call used the Web API URL and the group only has the UI service. Call the `srvd` URL, or publish a binding whose type is OData V4 - Web API. |
+| `/IWBEP/CM_V4_COS/136` Service `ZEVO_SD_WORKFLOW_EXT` repository `SRVD_A2X` is not assigned to the group | The group is still the old UI publication. Unpublish it, delete the binding, pull again, and publish the Web API binding. |
 
 ```text
 GET .../WorkflowDefinitions?$top=20&$select=WorkflowDefId,ObjectStatus,ValidFrom,ValidTo,SequenceNumber,Subtype,WorkflowName,IsTechnicallyStartable
@@ -114,9 +114,11 @@ Pull, and on the object list:
 
 If the pull stops on `SUSC ZEVW` with message TK103 ("This syntax cannot be used for an object name"), create the class before the next pull. Transaction SU21 opens the list of authorization classes. Open the Create dropdown (the blank-page button) and choose Object Class. Class `ZEVW`, text `ZEVW workflow`, package of the linked repository. Pull again and overwrite `ZEVW`.
 
-After a successful pull, activate the imported objects. Open service binding `ZEVO_SB_WORKFLOW_V4` in ADT. Its binding type is **OData V4 - UI**, and it exposes service definition `ZEVO_SD_WORKFLOW_EXT`, version `0001`. Choose **Publish**. Publishing creates the local `G4BA` service group and the `SUSH` assignment. Later pulls will offer to delete those two objects; leave them unchecked.
+If this system already has `ZEVO_SB_WORKFLOW_V4` as OData V4 - UI, delete that binding before the pull. In ADT, unpublish it, then delete the binding. abapGit keeps the old type when the binding already exists. A pull that creates the binding sets category `1`, which is OData V4 - Web API.
 
-If ADT refuses to publish because the client is a customizing client, publish the group in transaction `/IWFND/V4_ADMIN`: select service group `ZEVO_SB_WORKFLOW_V4`, system alias `LOCAL`, and publish. Confirm in that transaction that service `ZEVO_SD_WORKFLOW_EXT` version `0001` is listed for repository `SRVD`.
+After a successful pull, activate the imported objects. Open service binding `ZEVO_SB_WORKFLOW_V4` in ADT. Its binding type is **OData V4 - Web API**, and it exposes service definition `ZEVO_SD_WORKFLOW_EXT`, version `0001`. Choose **Publish**. Publishing creates the local `G4BA` service group and the `SUSH` assignment. Later pulls will offer to delete those two objects; leave them unchecked.
+
+If ADT refuses to publish because the client is a customizing client, publish the group in transaction `/IWFND/V4_ADMIN`: select service group `ZEVO_SB_WORKFLOW_V4`, system alias `LOCAL`, and publish. Confirm in that transaction that service `ZEVO_SD_WORKFLOW_EXT` version `0001` is listed for repository `SRVD_A2X`.
 
 ### Create the roles in PFCG
 
