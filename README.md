@@ -100,7 +100,7 @@ Both roles also carry the workflow and service authorizations the runtime needs 
 
 ## Install in SAP
 
-The objects in git are serialized for package `ZEVO_WORKFLOW_API`. In abapGit, link the repository to the package where this system should own them. In the system used for the first install, that package is `$EVOLVER_WKFS`. abapGit imports `src/` only. `README.md` and `doc/` stay in git.
+The objects in git are serialized for package `ZEVO_WORKFLOW_API`. In abapGit, link the repository to the package where this system should own them. In the system used for the first install, that package is `$EVOLVER_WKFS`. abapGit imports `src/` only. `README.md` and `docs/` stay in git.
 
 Pull, and on the object list:
 
@@ -159,7 +159,7 @@ Assign `ZEVO_WF_TASK` to task users and `ZEVO_WF_POWER` to users who monitor and
 
 ## Repository
 
-`src/` is the [abapGit](https://docs.abapgit.org/) serialization of package `ZEVO_WORKFLOW_API`. Pull that folder into the SAP system. abapGit ignores `README.md` and the `doc/` folder, so those files stay in git and are not imported into the package.
+`src/` is the [abapGit](https://docs.abapgit.org/) serialization of package `ZEVO_WORKFLOW_API`. Pull that folder into the SAP system. abapGit ignores `README.md` and the `docs/` folder, so those files stay in git and are not imported into the package.
 
 | Path | Contents |
 |---|---|
@@ -167,9 +167,9 @@ Assign `ZEVO_WF_TASK` to task users and `ZEVO_WF_POWER` to users who monitor and
 | `src/zevo_bp_*.clas.abap` | Unmanaged RAP behavior for definitions, work items, and substitutions. |
 | `src/zevo_ce_*.ddls.asddls` | Custom entities exposed by the service. |
 | `src/zevo_sb_workflow_v4.srvb.xml` | Service binding. |
-| `doc/ZEVO_SAP_Workflow_OData_V4_Integration_Guide-v6.docx` | Integration guide. |
-| `doc/ZEVO_Workflow_OData_V4_Caller_Reference.docx` | Caller reference for request and response shapes. |
-| `doc/zevo_workflow_catalog_seed.json` | Example workflow catalog (semantic names, not runtime data). |
-| `doc/zevo_workflow_catalog_seed.csv` | Same catalog in CSV. |
+| `docs/ZEVO_SAP_Workflow_OData_V4_Integration_Guide-v6.docx` | Integration guide. |
+| `docs/ZEVO_Workflow_OData_V4_Caller_Reference.docx` | Caller reference for request and response shapes. |
+| `docs/zevo_workflow_catalog_seed.json` | Example workflow catalog (semantic names, not runtime data). |
+| `docs/zevo_workflow_catalog_seed.csv` | Same catalog in CSV. |
 
 Reads go through `ZEVO_CL_WF_DEF_QUERY`, `ZEVO_CL_WF_QUERY`, and `ZEVO_CL_SUBST_QUERY`. Those classes delegate to `ZEVO_CL_WF_RUNTIME`.
