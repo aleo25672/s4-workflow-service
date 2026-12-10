@@ -301,7 +301,7 @@ CLASS zevo_cl_wf_runtime DEFINITION
     CLASS-METHODS definitions
       RETURNING VALUE(rt_rows) TYPE tt_definition.
     CLASS-METHODS count_into
-      CHANGING ct_rows TYPE STANDARD TABLE OF zevo_ce_wf_definition
+      CHANGING ct_rows TYPE tt_definition
       RAISING  zcx_zevo_wf.
     CLASS-METHODS workitems
       IMPORTING
@@ -310,7 +310,7 @@ CLASS zevo_cl_wf_runtime DEFINITION
       RETURNING VALUE(rt_rows) TYPE tt_workitem
       RAISING zcx_zevo_wf.
     CLASS-METHODS fill_decisions
-      CHANGING ct_rows TYPE STANDARD TABLE OF zevo_ce_workitem.
+      CHANGING ct_rows TYPE tt_workitem.
     CLASS-METHODS objects_of
       IMPORTING iv_wiid TYPE sww_wiid
       EXPORTING ev_type TYPE string
