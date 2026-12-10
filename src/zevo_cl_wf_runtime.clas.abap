@@ -156,7 +156,9 @@ CLASS zevo_cl_wf_runtime DEFINITION
         error    TYPE i,
         mine     TYPE i,
       END OF ty_count,
-      tt_wiid TYPE HASHED TABLE OF sww_wiid WITH UNIQUE KEY table_line.
+      tt_wiid TYPE HASHED TABLE OF sww_wiid WITH UNIQUE KEY table_line,
+      tt_definition TYPE STANDARD TABLE OF zevo_ce_wf_definition WITH EMPTY KEY,
+      tt_workitem TYPE STANDARD TABLE OF zevo_ce_workitem WITH EMPTY KEY.
 
     CONSTANTS:
       c_max_top   TYPE i VALUE 100,
@@ -297,7 +299,7 @@ CLASS zevo_cl_wf_runtime DEFINITION
       RETURNING VALUE(rv_yes) TYPE abap_bool.
     CLASS-METHODS probe_flexible.
     CLASS-METHODS definitions
-      RETURNING VALUE(rt_rows) TYPE STANDARD TABLE OF zevo_ce_wf_definition WITH EMPTY KEY.
+      RETURNING VALUE(rt_rows) TYPE tt_definition.
     CLASS-METHODS count_into
       CHANGING ct_rows TYPE STANDARD TABLE OF zevo_ce_wf_definition
       RAISING  zcx_zevo_wf.
@@ -305,7 +307,7 @@ CLASS zevo_cl_wf_runtime DEFINITION
       IMPORTING
         iv_power  TYPE abap_bool
         it_states TYPE swfartwista
-      RETURNING VALUE(rt_rows) TYPE STANDARD TABLE OF zevo_ce_workitem WITH EMPTY KEY
+      RETURNING VALUE(rt_rows) TYPE tt_workitem
       RAISING zcx_zevo_wf.
     CLASS-METHODS fill_decisions
       CHANGING ct_rows TYPE STANDARD TABLE OF zevo_ce_workitem.
