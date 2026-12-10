@@ -20,6 +20,55 @@ A workflow definition is keyed by the HR record behind it: workflow id, object s
 
 Work-item queries accept a `Status` equality filter. Without one, the list covers waiting, ready, selected, started, committed, completed, error, and cancelled dialog work items. Date filters also accept `GE`, `GT`, `LE`, `LT`, and `BT`.
 
+## Try the service
+
+Replace `<host>` with the system host. Sign in as a user with `ZEVO_WF_TASK` or `ZEVO_WF_POWER`. The service root is:
+
+```text
+https://<host>/sap/opu/odata4/sap/zevo_sb_workflow_v4/srvd_a2x/sap/zevo_sd_workflow_ext/0001
+```
+
+```text
+GET .../WorkflowDefinitions?$top=20&$select=WorkflowDefId,ObjectStatus,ValidFrom,ValidTo,SequenceNumber,Subtype,WorkflowName,IsTechnicallyStartable
+
+GET .../WorkflowDefinitions?$filter=WorkflowDefId eq 'WS00800238' and ObjectStatus eq '1'
+
+GET .../WorkflowDefinitions?$filter=IsTechnicallyStartable eq true
+
+GET .../WorkflowDefinitions?$filter=ValidFrom ge 2020-01-01 and ValidTo le 9999-12-31
+
+GET .../Workitems?$filter=Status eq 'READY'&$orderby=CreatedAt desc&$top=50
+
+GET .../Workitems?$filter=IsOverdue eq true
+
+GET .../Workitems?$filter=CreatedAt ge 2026-01-01T00:00:00Z&$select=WorkitemId,Status,TaskTitle,CurrentAgent,DeadlineAt
+
+GET .../Workitems('000001234567')?$expand=_Container,_Attachments
+
+GET .../Substitutions?$filter=IsActive eq true
+```
+
+`Status` accepts `WAITING`, `READY`, `SELECTED`, `STARTED`, `COMMITTED`, `COMPLETED`, `ERROR`, and `CANCELLED`. A work item key is the 12-digit work item id.
+
+`StartWorkflow` is a bound action on one definition key. `CompleteDecision`, `ReserveWorkitem`, `PutBackWorkitem`, and `ForwardWorkitem` are bound actions on one work item.
+
+```text
+POST .../WorkflowDefinitions(WorkflowDefId='WS00800238',ObjectStatus='1',ValidFrom=2020-01-01,ValidTo=9999-12-31,SequenceNumber='001',Subtype='')/SAP__self.StartWorkflow
+{"BusinessObjKey":"4500000001","InitiatorNote":"Started from the API","_Container":[{"ElementName":"RELEASECODE","ElementValue":"01"}]}
+
+POST .../Workitems('000001234567')/SAP__self.ReserveWorkitem
+{}
+
+POST .../Workitems('000001234567')/SAP__self.CompleteDecision
+{"DecisionKey":"0001","DecisionNote":"Approved"}
+
+POST .../Workitems('000001234567')/SAP__self.ForwardWorkitem
+{"TargetUser":"USER02","ForwardNote":"Please review"}
+
+POST .../Workitems('000001234567')/SAP__self.PutBackWorkitem
+{}
+```
+
 ## Authorization
 
 Authorization class `ZEVW`. Authorization object `ZEVO_WF`, field `ZEVO_ACT`:
@@ -33,13 +82,20 @@ Both roles also carry the workflow and service authorizations the runtime needs 
 
 ## Install in SAP
 
-Link this repository in abapGit to package `ZEVO_WORKFLOW_API` and pull `src/`. abapGit imports the package objects. It does not import `README.md` or `doc/`.
+The objects in git are serialized for package `ZEVO_WORKFLOW_API`. In abapGit, link the repository to the package where this system should own them. In the system used for the first install, that package is `$EVOLVER_WKFS`. abapGit imports `src/` only. `README.md` and `doc/` stay in git.
 
-On the pull screen, leave `PFCG ZEVO_WF_POWER` and `PFCG ZEVO_WF_TASK` unchecked. abapGit reports object type `PFCG` as not supported, so those two roles are created in transaction PFCG after the pull. The files `src/zevo_wf_power.pfcg.xml` and `src/zevo_wf_task.pfcg.xml` are the specification for that step.
+Pull, and on the object list:
 
-If the pull stops on authorization class `ZEVW` with message TK103, create the class first in transaction SU21: on the list of classes, open the Create dropdown and choose Object Class. Class `ZEVW`, text `ZEVW workflow`, package `ZEVO_WORKFLOW_API`. Pull again and allow abapGit to overwrite that local class.
+| Object | What to do |
+|---|---|
+| `PFCG ZEVO_WF_POWER`, `PFCG ZEVO_WF_TASK` | Leave unchecked. abapGit reports object type `PFCG` as not supported. Create these roles in PFCG after the pull. |
+| `G4BA ZEVO_SB_WORKFLOW_V4` | Leave unchecked when the action is **Delete local object**. Publishing the binding creates this OData V4 service group. It is not in git. Deleting it removes the published endpoint, and the next publish creates it again. |
+| `SUSH` ending in `HT` | Leave unchecked when the action is **Delete local object**. This is the authorization assignment for that service group. It is created locally and is not in git. |
+| `MSAG ZEVO_WFM`, `SRVB ZEVO_SB_WORKFLOW_V4`, `SRVD ZEVO_SD_WORKFLOW_EXT`, `SUSC ZEVW` | Overwrite the local object when abapGit shows a difference. |
 
-After the pull, activate the imported objects. Open service binding `ZEVO_SB_WORKFLOW_V4` and publish it. The binding is OData V4 and exposes service definition `ZEVO_SD_WORKFLOW_EXT`, version `0001`.
+If the pull stops on `SUSC ZEVW` with message TK103 ("This syntax cannot be used for an object name"), create the class before the next pull. Transaction SU21 opens the list of authorization classes. Open the Create dropdown (the blank-page button) and choose Object Class. Class `ZEVW`, text `ZEVW workflow`, package of the linked repository. Pull again and overwrite `ZEVW`.
+
+After a successful pull, activate the imported objects. Open service binding `ZEVO_SB_WORKFLOW_V4` in ADT and publish it. The binding is OData V4 and exposes service definition `ZEVO_SD_WORKFLOW_EXT`, version `0001`. Publishing creates the local `G4BA` service group and the `SUSH` assignment. Later pulls will offer to delete those two objects; leave them unchecked.
 
 ### Create the roles
 
