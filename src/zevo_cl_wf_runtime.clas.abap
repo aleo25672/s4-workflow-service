@@ -502,9 +502,10 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         RAISE EXCEPTION TYPE zcx_zevo_wf
           EXPORTING textid = zcx_zevo_wf=>filter_not_supported msgv1 = CONV symsgv( ls_filter-name ).
       ENDIF.
-      DATA(lv_kind) = COND c LENGTH 1( WHEN ls_filter-name CP 'IS*' THEN 'B'
-                              WHEN ls_filter-name CP '*FROM' OR ls_filter-name CP '*TO' OR ls_filter-name = 'VALIDFROM' OR ls_filter-name = 'VALIDTO' THEN 'D'
-                              ELSE 'C' ).
+      DATA lv_kind TYPE c LENGTH 1.
+      lv_kind = COND #( WHEN ls_filter-name CP 'IS*' THEN 'B'
+                        WHEN ls_filter-name CP '*FROM' OR ls_filter-name CP '*TO' OR ls_filter-name = 'VALIDFROM' OR ls_filter-name = 'VALIDTO' THEN 'D'
+                        ELSE 'C' ).
       DATA(lv_actual) = canon( iv_value = |{ <val> }| iv_kind = lv_kind ).
       DATA(lv_hit) = abap_false.
       DATA(lv_include) = abap_false.
