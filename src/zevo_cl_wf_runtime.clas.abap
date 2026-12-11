@@ -159,6 +159,7 @@ CLASS zevo_cl_wf_runtime DEFINITION
       tt_wiid TYPE HASHED TABLE OF sww_wiid WITH UNIQUE KEY table_line,
       tt_definition TYPE STANDARD TABLE OF zevo_ce_wf_definition WITH EMPTY KEY,
       tt_workitem TYPE STANDARD TABLE OF zevo_ce_workitem WITH EMPTY KEY,
+      tt_substitution TYPE STANDARD TABLE OF zevo_ce_substitution WITH EMPTY KEY,
       BEGIN OF ty_open_wi,
         wi_id   TYPE sww_wiid,
         wi_stat TYPE swwwihead-wi_stat,
@@ -342,6 +343,9 @@ CLASS zevo_cl_wf_runtime DEFINITION
         iv_rc         TYPE i
       RETURNING
         VALUE(rs_out) TYPE ty_outcome.
+    CLASS-METHODS read_substitutes
+      RETURNING VALUE(rt_rows) TYPE tt_substitution
+      RAISING   zcx_zevo_wf.
     CLASS-METHODS add_note
       IMPORTING
         iv_wiid TYPE sww_wiid
@@ -1588,52 +1592,281 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     io_response->set_data( lt_rows ).
   ENDMETHOD.
 
+  METHOD read_substitutes.
+    " This release requires SUBSTITUTED_OBJECT. USER alone is rejected.
+    " Pass only parameters that exist on the active interface.
+    SELECT *
+      FROM fupararef
+      WHERE funcname = 'SAP_WAPI_SUBSTITUTES_GET'
+        AND r3state = 'A'
+      INTO TABLE @DATA(lt_iface).
+    IF lt_iface IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_zevo_wf
+        EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                  msgv1  = 'SAP_WAPI_SUBSTITUTES_GET'.
+    ENDIF.
+
+    TYPES:
+      BEGIN OF ty_slot,
+        name  TYPE fupararef-parameter,
+        value TYPE REF TO data,
+      END OF ty_slot.
+    DATA lt_slot TYPE STANDARD TABLE OF ty_slot.
+    DATA lt_parm TYPE abap_func_parmbind_tab.
+    DATA ls_owner TYPE swragent.
+    DATA lv_user TYPE syuname.
+    DATA lv_langu TYPE sylangu.
+    DATA lv_start TYPE dats.
+    DATA lv_end TYPE dats.
+    DATA lv_name TYPE fupararef-parameter.
+    DATA lv_parm TYPE abap_parmname.
+    DATA lv_kind LIKE abap_func_exporting.
+    DATA lv_detail TYPE symsgv.
+    DATA lr_val TYPE REF TO data.
+    FIELD-SYMBOLS <list> TYPE ANY TABLE.
+    FIELD-SYMBOLS <line> TYPE any.
+    FIELD-SYMBOLS <agent> TYPE swragent.
+    FIELD-SYMBOLS <probe> TYPE any.
+    FIELD-SYMBOLS <user> TYPE any.
+    ls_owner-otype = 'US'.
+    ls_owner-objid = sy-uname.
+    lv_user = sy-uname.
+    lv_langu = sy-langu.
+    lv_start = sy-datum.
+    lv_end = '99991231'.
+
+    LOOP AT lt_iface INTO DATA(ls_par) WHERE paramtype <> 'X'.
+      lv_name = ls_par-parameter.
+      CLEAR: lr_val, lv_kind.
+      IF ls_par-paramtype = 'I' AND lv_name = 'SUBSTITUTED_OBJECT'.
+        CREATE DATA lr_val TYPE swragent.
+        ASSIGN lr_val->* TO <agent>.
+        <agent> = ls_owner.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND lv_name = 'USER'.
+        GET REFERENCE OF lv_user INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND lv_name = 'LANGUAGE'.
+        GET REFERENCE OF lv_langu INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND ( lv_name = 'START_DATE' OR lv_name = 'SUBST_BEGIN' ).
+        GET REFERENCE OF lv_start INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND ( lv_name = 'END_DATE' OR lv_name = 'SUBST_END' ).
+        GET REFERENCE OF lv_end INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND ls_par-optional = 'X'.
+        CONTINUE.
+      ELSEIF ls_par-structure IS INITIAL.
+        lv_detail = CONV symsgv( lv_name ).
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                    msgv1  = lv_detail.
+      ELSE.
+        TRY.
+            IF ls_par-paramtype = 'T'.
+              CREATE DATA lr_val TYPE STANDARD TABLE OF (ls_par-structure).
+            ELSE.
+              CREATE DATA lr_val TYPE (ls_par-structure).
+            ENDIF.
+          CATCH cx_sy_create_data_error.
+            lv_detail = CONV symsgv( lv_name ).
+            RAISE EXCEPTION TYPE zcx_zevo_wf
+              EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                        msgv1  = lv_detail.
+        ENDTRY.
+        IF ls_par-paramtype = 'T'.
+          lv_kind = abap_func_tables.
+        ELSEIF ls_par-paramtype = 'C'.
+          lv_kind = abap_func_changing.
+        ELSEIF ls_par-paramtype = 'E'.
+          lv_kind = abap_func_importing.
+        ELSE.
+          lv_kind = abap_func_exporting.
+        ENDIF.
+      ENDIF.
+      IF lr_val IS NOT BOUND.
+        lv_detail = CONV symsgv( lv_name ).
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                    msgv1  = lv_detail.
+      ENDIF.
+      lv_parm = lv_name.
+      INSERT VALUE #( name = lv_parm kind = lv_kind value = lr_val ) INTO TABLE lt_parm.
+      IF ls_par-paramtype = 'T'.
+        APPEND VALUE #( name = lv_name value = lr_val ) TO lt_slot.
+      ENDIF.
+    ENDLOOP.
+
+    TRY.
+        CALL FUNCTION 'SAP_WAPI_SUBSTITUTES_GET'
+          PARAMETER-TABLE lt_parm
+          EXCEPTIONS
+            OTHERS = 1.
+      CATCH cx_root INTO DATA(lx_call).
+        IF lx_call IS INSTANCE OF cx_sy_dyn_call_parameter_error.
+          lv_detail = CONV symsgv( CAST cx_sy_dyn_call_parameter_error( lx_call )->parameter ).
+        ENDIF.
+        IF lv_detail IS INITIAL.
+          lv_detail = CONV symsgv( lx_call->get_text( ) ).
+        ENDIF.
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid   = zcx_zevo_wf=>selection_unavailable
+                    previous = lx_call
+                    msgv1    = lv_detail.
+    ENDTRY.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zcx_zevo_wf
+        EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                  msgv1  = 'SAP_WAPI_SUBSTITUTES_GET'.
+    ENDIF.
+
+    DATA lr_subs TYPE REF TO data.
+    READ TABLE lt_slot INTO DATA(ls_slot) WITH KEY name = 'SUBSTITUTES'.
+    IF sy-subrc = 0.
+      lr_subs = ls_slot-value.
+    ELSE.
+      LOOP AT lt_slot INTO ls_slot.
+        ASSIGN ls_slot-value->* TO <list>.
+        IF sy-subrc <> 0.
+          CONTINUE.
+        ENDIF.
+        CREATE DATA lr_val LIKE LINE OF <list>.
+        ASSIGN lr_val->* TO <line>.
+        ASSIGN COMPONENT 'OBJID' OF STRUCTURE <line> TO <probe>.
+        IF sy-subrc <> 0.
+          ASSIGN COMPONENT 'SUBSTITUTE' OF STRUCTURE <line> TO <probe>.
+        ENDIF.
+        IF sy-subrc = 0.
+          lr_subs = ls_slot-value.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+    ENDIF.
+    IF lr_subs IS NOT BOUND.
+      RAISE EXCEPTION TYPE zcx_zevo_wf
+        EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                  msgv1  = 'SUBSTITUTES'.
+    ENDIF.
+    ASSIGN lr_subs->* TO <list>.
+
+    DATA lv_uid TYPE syuname.
+    DATA lv_profile TYPE zevo_ce_substitution-profile.
+    DATA lv_from TYPE dats.
+    DATA lv_to TYPE dats.
+    DATA lv_full TYPE zevo_ce_substitution-substitutefullname.
+    DATA lv_active TYPE abap_bool.
+    DATA lv_kindc TYPE c LENGTH 1.
+    LOOP AT <list> ASSIGNING <line>.
+      CLEAR: lv_uid, lv_profile, lv_from, lv_to, lv_full, lv_active.
+      UNASSIGN: <probe>.
+      ASSIGN COMPONENT 'SUBSTITUTE' OF STRUCTURE <line> TO <user>.
+      IF sy-subrc = 0.
+        DESCRIBE FIELD <user> TYPE lv_kindc.
+        IF lv_kindc = 'u' OR lv_kindc = 'v'.
+          ASSIGN COMPONENT 'OBJID' OF STRUCTURE <user> TO <probe>.
+          IF sy-subrc = 0.
+            lv_uid = <probe>.
+          ENDIF.
+        ELSE.
+          lv_uid = <user>.
+        ENDIF.
+      ENDIF.
+      IF lv_uid IS INITIAL.
+        UNASSIGN <probe>.
+        ASSIGN COMPONENT 'SUB_USER' OF STRUCTURE <line> TO <probe>.
+        IF sy-subrc = 0.
+          lv_uid = <probe>.
+        ENDIF.
+      ENDIF.
+      IF lv_uid IS INITIAL.
+        DATA lv_use_objid TYPE abap_bool.
+        CLEAR lv_use_objid.
+        UNASSIGN <probe>.
+        ASSIGN COMPONENT 'OTYPE' OF STRUCTURE <line> TO <probe>.
+        IF sy-subrc <> 0.
+          lv_use_objid = abap_true.
+        ELSEIF <probe> IS INITIAL OR <probe> = 'US'.
+          lv_use_objid = abap_true.
+        ENDIF.
+        IF lv_use_objid = abap_true.
+          UNASSIGN <probe>.
+          ASSIGN COMPONENT 'OBJID' OF STRUCTURE <line> TO <probe>.
+          IF sy-subrc = 0.
+            lv_uid = <probe>.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+      lv_uid = to_upper( condense( |{ lv_uid }| ) ).
+      IF lv_uid IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      UNASSIGN <probe>.
+      ASSIGN COMPONENT 'PROFILE' OF STRUCTURE <line> TO <probe>.
+      IF sy-subrc = 0.
+        lv_profile = to_upper( condense( |{ <probe> }| ) ).
+      ENDIF.
+      UNASSIGN <probe>.
+      ASSIGN COMPONENT 'DATE_BEGIN' OF STRUCTURE <line> TO <probe>.
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'BEGIN_DATE' OF STRUCTURE <line> TO <probe>.
+      ENDIF.
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'BEGDA' OF STRUCTURE <line> TO <probe>.
+      ENDIF.
+      IF sy-subrc = 0.
+        DESCRIBE FIELD <probe> TYPE lv_kindc.
+        IF lv_kindc = 'D' OR lv_kindc = 'C' OR lv_kindc = 'N'.
+          lv_from = <probe>.
+        ENDIF.
+      ENDIF.
+      UNASSIGN <probe>.
+      ASSIGN COMPONENT 'DATE_END' OF STRUCTURE <line> TO <probe>.
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'END_DATE' OF STRUCTURE <line> TO <probe>.
+      ENDIF.
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'ENDDA' OF STRUCTURE <line> TO <probe>.
+      ENDIF.
+      IF sy-subrc = 0.
+        DESCRIBE FIELD <probe> TYPE lv_kindc.
+        IF lv_kindc = 'D' OR lv_kindc = 'C' OR lv_kindc = 'N'.
+          lv_to = <probe>.
+        ENDIF.
+      ENDIF.
+      UNASSIGN <probe>.
+      ASSIGN COMPONENT 'FULLNAME' OF STRUCTURE <line> TO <probe>.
+      IF sy-subrc <> 0.
+        ASSIGN COMPONENT 'NAME' OF STRUCTURE <line> TO <probe>.
+      ENDIF.
+      IF sy-subrc = 0.
+        DESCRIBE FIELD <probe> TYPE lv_kindc.
+        IF lv_kindc = 'C' OR lv_kindc = 'g'.
+          lv_full = <probe>.
+        ENDIF.
+      ENDIF.
+      UNASSIGN <probe>.
+      ASSIGN COMPONENT 'ACTIVE' OF STRUCTURE <line> TO <probe>.
+      IF sy-subrc = 0.
+        IF <probe> IS NOT INITIAL.
+          lv_active = abap_true.
+        ENDIF.
+      ENDIF.
+      APPEND VALUE zevo_ce_substitution(
+        substituteuser = lv_uid
+        profile = lv_profile
+        validfrom = lv_from
+        validto = lv_to
+        substitutefullname = lv_full
+        isactive = lv_active ) TO rt_rows.
+      UNASSIGN <user>.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD select_substitutions.
     reset( ).
     require( ).
-    DATA lt_sub TYPE STANDARD TABLE OF swr_substitute.
-    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
-    DATA lt_rows TYPE STANDARD TABLE OF zevo_ce_substitution.
-    CALL FUNCTION 'SAP_WAPI_SUBSTITUTES_GET'
-      EXPORTING user = sy-uname
-      TABLES substitutes = lt_sub message_lines = lt_msg
-      EXCEPTIONS OTHERS = 1.
-    LOOP AT lt_sub ASSIGNING FIELD-SYMBOL(<sub>).
-      ASSIGN COMPONENT 'SUBSTITUTE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<user>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'SUB_USER' OF STRUCTURE <sub> TO <user>.
-      ENDIF.
-      IF <user> IS NOT ASSIGNED.
-        CONTINUE.
-      ENDIF.
-      ASSIGN COMPONENT 'PROFILE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<profile>).
-      ASSIGN COMPONENT 'BEGIN_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<from>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'BEGDA' OF STRUCTURE <sub> TO <from>.
-      ENDIF.
-      ASSIGN COMPONENT 'END_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<to>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'ENDDA' OF STRUCTURE <sub> TO <to>.
-      ENDIF.
-      ASSIGN COMPONENT 'ACTIVE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<active>).
-      ASSIGN COMPONENT 'FULLNAME' OF STRUCTURE <sub> TO FIELD-SYMBOL(<name>).
-      DATA lv_from TYPE dats.
-      DATA lv_to TYPE dats.
-      IF <from> IS ASSIGNED.
-        lv_from = <from>.
-      ENDIF.
-      IF <to> IS ASSIGNED.
-        lv_to = <to>.
-      ENDIF.
-      APPEND VALUE zevo_ce_substitution(
-        substituteuser = to_upper( condense( |{ <user> }| ) )
-        profile = COND #( WHEN <profile> IS ASSIGNED THEN to_upper( condense( |{ <profile> }| ) ) )
-        validfrom = lv_from
-        validto = lv_to
-        substitutefullname = COND #( WHEN <name> IS ASSIGNED THEN |{ <name> }| )
-        isactive = COND #( WHEN <active> IS ASSIGNED AND <active> IS NOT INITIAL THEN abap_true ELSE abap_false ) ) TO lt_rows.
-      UNASSIGN: <user>, <profile>, <from>, <to>, <active>, <name>.
-    ENDLOOP.
+    DATA(lt_rows) = read_substitutes( ).
     apply_query(
       EXPORTING io_request = io_request
                 it_allowed = VALUE #( ( `SUBSTITUTEUSER` ) ( `PROFILE` ) ( `VALIDFROM` ) ( `ISACTIVE` ) )
@@ -1934,42 +2167,23 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     DATA(lv_user) = CONV syuname( to_upper( condense( iv_substitute ) ) ).
     DATA(lv_profile) = CONV zevo_ce_substitution-profile( to_upper( condense( iv_profile ) ) ).
-    DATA lt_sub TYPE STANDARD TABLE OF swr_substitute.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
     DATA lv_end TYPE dats.
     DATA lv_found TYPE abap_bool.
-    CALL FUNCTION 'SAP_WAPI_SUBSTITUTES_GET'
-      EXPORTING user = sy-uname
-      TABLES substitutes = lt_sub message_lines = lt_msg
-      EXCEPTIONS OTHERS = 1.
-    LOOP AT lt_sub ASSIGNING FIELD-SYMBOL(<sub>).
-      ASSIGN COMPONENT 'SUBSTITUTE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<user>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'SUB_USER' OF STRUCTURE <sub> TO <user>.
-      ENDIF.
-      ASSIGN COMPONENT 'PROFILE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<profile>).
-      ASSIGN COMPONENT 'BEGIN_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<from>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'BEGDA' OF STRUCTURE <sub> TO <from>.
-      ENDIF.
-      ASSIGN COMPONENT 'END_DATE' OF STRUCTURE <sub> TO FIELD-SYMBOL(<to>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'ENDDA' OF STRUCTURE <sub> TO <to>.
-      ENDIF.
-      DATA lv_from TYPE dats.
-      IF <from> IS ASSIGNED.
-        lv_from = <from>.
-      ENDIF.
-      DATA(lv_row_user) = COND syuname( WHEN <user> IS ASSIGNED THEN to_upper( condense( |{ <user> }| ) ) ).
-      DATA(lv_row_profile) = COND zevo_ce_substitution-profile( WHEN <profile> IS ASSIGNED THEN to_upper( condense( |{ <profile> }| ) ) ).
-      IF lv_row_user = lv_user AND lv_row_profile = lv_profile AND lv_from = iv_valid_from.
-        lv_found = abap_true.
-        IF <to> IS ASSIGNED.
-          lv_end = <to>.
-        ENDIF.
-        EXIT.
-      ENDIF.
-      UNASSIGN: <user>, <profile>, <from>, <to>.
+    DATA lt_rows TYPE tt_substitution.
+    TRY.
+        lt_rows = read_substitutes( ).
+      CATCH zcx_zevo_wf INTO DATA(lx_sub).
+        rs_out = fail( iv_msgno = '021' iv_v1 = |{ lx_sub->msgv1 }| ).
+        RETURN.
+    ENDTRY.
+    LOOP AT lt_rows INTO DATA(ls_row)
+      WHERE substituteuser = lv_user
+        AND profile = lv_profile
+        AND validfrom = iv_valid_from.
+      lv_found = abap_true.
+      lv_end = ls_row-validto.
+      EXIT.
     ENDLOOP.
     IF lv_found = abap_false.
       rs_out = fail( iv_msgno = '012' ).
