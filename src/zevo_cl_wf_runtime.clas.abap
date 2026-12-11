@@ -1091,19 +1091,22 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD objects_of.
+    " Read the stored object link. SAP_WAPI_GET_OBJECTS instantiates it and asserts in CL_POBJ_LEVEL.
     CLEAR: ev_type, ev_key.
-    DATA lt_obj TYPE STANDARD TABLE OF swr_object.
-    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
-    CALL FUNCTION 'SAP_WAPI_GET_OBJECTS'
-      EXPORTING workitem_id = iv_wiid
-      TABLES objects = lt_obj message_lines = lt_msg
-      EXCEPTIONS OTHERS = 1.
-    LOOP AT lt_obj ASSIGNING FIELD-SYMBOL(<obj>).
-      ev_type = condense( |{ <obj>-def_attrib }| ).
-      ev_key = condense( |{ <obj>-object_id }| ).
-      IF ev_type IS NOT INITIAL.
-        RETURN.
-      ENDIF.
+    SELECT typeid, instid, wi_reltype
+      FROM sww_wi2obj
+      WHERE wi_id = @iv_wiid
+        AND removed = @abap_false
+      INTO TABLE @DATA(lt_obj).
+    LOOP AT lt_obj INTO DATA(ls_obj) WHERE wi_reltype = '01' AND typeid IS NOT INITIAL.
+      ev_type = condense( |{ ls_obj-typeid }| ).
+      ev_key = condense( |{ ls_obj-instid }| ).
+      RETURN.
+    ENDLOOP.
+    LOOP AT lt_obj INTO ls_obj WHERE typeid IS NOT INITIAL AND wi_reltype <> '03'.
+      ev_type = condense( |{ ls_obj-typeid }| ).
+      ev_key = condense( |{ ls_obj-instid }| ).
+      RETURN.
     ENDLOOP.
   ENDMETHOD.
 
