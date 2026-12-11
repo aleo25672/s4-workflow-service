@@ -1219,7 +1219,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         CONTINUE.
       ENDIF.
       objects_of( EXPORTING iv_wiid = lv_wi IMPORTING ev_type = DATA(lv_type) ev_key = DATA(lv_key) ).
-      DATA(lv_deadline) = as_stamp( iv_date = ls_head-wi_led iv_time = ls_head-wi_let ).
+      " SWWWIHEAD has WI_CD/WI_CT and no latest-end or requested-end date/time, so the deadline stays initial.
+      DATA lv_deadline TYPE timestampl.
       APPEND VALUE zevo_ce_workitem(
         workitemid = ls_head-wi_id
         workflowdefid = workflow_of( lv_wi )
