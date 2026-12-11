@@ -1108,21 +1108,24 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD agent_of.
-    DATA lt_agent TYPE STANDARD TABLE OF swragent.
-    DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
+    DATA lt_ids TYPE swrtwiid.
+    DATA lt_agents TYPE swrtwiagent.
+    APPEND iv_wiid TO lt_ids.
     CALL FUNCTION 'SAP_WAPI_GET_WI_AGENTS'
-      EXPORTING workitem_id = iv_wiid
-      TABLES agents = lt_agent message_lines = lt_msg
+      EXPORTING workitems = lt_ids
+      IMPORTING wi_agents = lt_agents
       EXCEPTIONS OTHERS = 1.
-    LOOP AT lt_agent INTO DATA(ls_agent).
-      IF ls_agent-otype = 'US'.
-        rv_user = ls_agent-objid.
-        RETURN.
-      ENDIF.
-    ENDLOOP.
-    IF lt_agent IS NOT INITIAL.
-      rv_user = lt_agent[ 1 ]-objid.
+    IF sy-subrc <> 0.
+      RETURN.
     ENDIF.
+    LOOP AT lt_agents INTO DATA(ls_agent) WHERE user IS NOT INITIAL AND is_substitute = abap_false.
+      rv_user = ls_agent-user.
+      RETURN.
+    ENDLOOP.
+    LOOP AT lt_agents INTO ls_agent WHERE user IS NOT INITIAL.
+      rv_user = ls_agent-user.
+      RETURN.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD json_escape.
@@ -1853,13 +1856,13 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     CALL FUNCTION 'SAP_WAPI_FORWARD_WORKITEM'
       EXPORTING
         workitem_id = lv_id
-        user = sy-uname
         language = sy-langu
         do_commit = abap_false
+        current_user = sy-uname
       IMPORTING
         return_code = lv_rc
       TABLES
-        agents = lt_agents
+        user_ids = lt_agents
         message_lines = lt_msg
       EXCEPTIONS
         OTHERS = 1.
@@ -1894,15 +1897,28 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
     DATA lv_rc TYPE i.
+    DATA ls_owner TYPE swragent.
+    DATA ls_sub TYPE swragent.
+    DATA lv_begin TYPE swr_substbegin.
+    DATA lv_end TYPE swr_substend.
+    DATA lv_prof TYPE swr_substprof.
+    DATA lv_act TYPE swr_substactive.
+    ls_owner-otype = 'US'.
+    ls_owner-objid = sy-uname.
+    ls_sub-otype = 'US'.
+    ls_sub-objid = lv_user.
+    lv_begin = iv_valid_from.
+    lv_end = iv_valid_to.
+    lv_prof = lv_profile.
+    lv_act = iv_active.
     CALL FUNCTION 'SAP_WAPI_SUBSTITUTE_MAINTAIN'
       EXPORTING
-        user = sy-uname
-        substitute = lv_user
-        begin_date = iv_valid_from
-        end_date = iv_valid_to
-        active = iv_active
-        profile = lv_profile
-        mode = 'I'
+        substituted_object = ls_owner
+        substitute = ls_sub
+        subst_begin = lv_begin
+        subst_end = lv_end
+        subst_profile = lv_prof
+        subst_active = lv_act
       IMPORTING
         return_code = lv_rc
       TABLES
@@ -1968,17 +1984,24 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDIF.
     CLEAR lt_msg.
     DATA lv_rc TYPE i.
-    CALL FUNCTION 'SAP_WAPI_SUBSTITUTE_MAINTAIN'
+    DATA ls_owner TYPE swragent.
+    DATA lt_subs TYPE STANDARD TABLE OF swragent.
+    DATA lv_begin TYPE swr_substbegin.
+    DATA lv_subst_end TYPE swr_substend.
+    ls_owner-otype = 'US'.
+    ls_owner-objid = sy-uname.
+    APPEND VALUE swragent( otype = 'US' objid = lv_user ) TO lt_subs.
+    lv_begin = iv_valid_from.
+    lv_subst_end = lv_end.
+    CALL FUNCTION 'SAP_WAPI_SUBSTITUTE_DELETE'
       EXPORTING
-        user = sy-uname
-        substitute = lv_user
-        begin_date = iv_valid_from
-        end_date = lv_end
-        profile = lv_profile
-        mode = 'D'
+        substituted_object = ls_owner
+        start_date = lv_begin
+        end_date = lv_subst_end
       IMPORTING
         return_code = lv_rc
       TABLES
+        substitutes = lt_subs
         message_lines = lt_msg
       EXCEPTIONS
         OTHERS = 1.
