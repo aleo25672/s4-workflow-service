@@ -1202,8 +1202,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
 
     TYPES:
       BEGIN OF ty_slot,
-        name      TYPE string,
-        paramtype TYPE c LENGTH 1,
+        name      TYPE fupararef-parameter,
+        paramtype TYPE fupararef-paramtype,
         score     TYPE i,
         value     TYPE REF TO data,
       END OF ty_slot.
@@ -1211,8 +1211,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     DATA lt_parm TYPE abap_func_parmbind_tab.
     DATA lv_langu TYPE sylangu.
     DATA lv_user TYPE syuname.
-    DATA lv_name TYPE string.
-    DATA lv_kind TYPE i.
+    DATA lv_name TYPE fupararef-parameter.
+    DATA lv_kind LIKE abap_func_exporting.
     DATA lv_score TYPE i.
     DATA lv_detail TYPE symsgv.
     DATA lr_val TYPE REF TO data.
@@ -1242,9 +1242,10 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         IF ls_par-optional = 'X'.
           CONTINUE.
         ENDIF.
+        lv_detail = CONV symsgv( lv_name ).
         RAISE EXCEPTION TYPE zcx_zevo_wf
           EXPORTING textid = zcx_zevo_wf=>selection_unavailable
-                    msgv1  = lv_name.
+                    msgv1  = lv_detail.
       ELSEIF ls_par-paramtype = 'I' AND ls_par-optional = 'X'.
         CONTINUE.
       ELSE.
@@ -1258,9 +1259,10 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
             TRY.
                 CREATE DATA lr_val TYPE (ls_par-structure).
               CATCH cx_sy_create_data_error.
+                lv_detail = CONV symsgv( lv_name ).
                 RAISE EXCEPTION TYPE zcx_zevo_wf
                   EXPORTING textid = zcx_zevo_wf=>selection_unavailable
-                            msgv1  = lv_name.
+                            msgv1  = lv_detail.
             ENDTRY.
         ENDTRY.
         IF ls_par-paramtype = 'T'.
@@ -1277,9 +1279,10 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         ENDIF.
       ENDIF.
       IF lr_val IS NOT BOUND.
+        lv_detail = CONV symsgv( lv_name ).
         RAISE EXCEPTION TYPE zcx_zevo_wf
           EXPORTING textid = zcx_zevo_wf=>selection_unavailable
-                    msgv1  = lv_name.
+                    msgv1  = lv_detail.
       ENDIF.
       INSERT VALUE #( name = lv_name kind = lv_kind value = lr_val ) INTO TABLE lt_parm.
       IF ls_par-paramtype = 'E' OR ls_par-paramtype = 'T' OR ls_par-paramtype = 'C'.
@@ -1291,10 +1294,10 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         CALL FUNCTION 'SWI_QUERY_WORKITEMS' PARAMETER-TABLE lt_parm.
       CATCH cx_root INTO DATA(lx_call).
         IF lx_call IS INSTANCE OF cx_sy_dyn_call_parameter_error.
-          lv_detail = CAST cx_sy_dyn_call_parameter_error( lx_call )->parameter.
+          lv_detail = CONV symsgv( CAST cx_sy_dyn_call_parameter_error( lx_call )->parameter ).
         ENDIF.
         IF lv_detail IS INITIAL.
-          lv_detail = lx_call->get_text( ).
+          lv_detail = CONV symsgv( lx_call->get_text( ) ).
         ENDIF.
         RAISE EXCEPTION TYPE zcx_zevo_wf
           EXPORTING textid   = zcx_zevo_wf=>selection_unavailable
