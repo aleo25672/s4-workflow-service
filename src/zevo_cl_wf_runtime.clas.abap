@@ -1096,31 +1096,18 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
 
   METHOD objects_of.
     CLEAR: ev_type, ev_key.
-    DATA lt_obj TYPE STANDARD TABLE OF swr_objects.
+    DATA lt_obj TYPE STANDARD TABLE OF swr_object.
     DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
     CALL FUNCTION 'SAP_WAPI_GET_OBJECTS'
       EXPORTING workitem_id = iv_wiid
       TABLES objects = lt_obj message_lines = lt_msg
       EXCEPTIONS OTHERS = 1.
     LOOP AT lt_obj ASSIGNING FIELD-SYMBOL(<obj>).
-      ASSIGN COMPONENT 'OBJTYPE' OF STRUCTURE <obj> TO FIELD-SYMBOL(<type>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'TYPE' OF STRUCTURE <obj> TO <type>.
-      ENDIF.
-      ASSIGN COMPONENT 'OBJKEY' OF STRUCTURE <obj> TO FIELD-SYMBOL(<key>).
-      IF sy-subrc <> 0.
-        ASSIGN COMPONENT 'INSTID' OF STRUCTURE <obj> TO <key>.
-      ENDIF.
-      IF <type> IS ASSIGNED.
-        ev_type = condense( |{ <type> }| ).
-      ENDIF.
-      IF <key> IS ASSIGNED.
-        ev_key = condense( |{ <key> }| ).
-      ENDIF.
+      ev_type = condense( |{ <obj>-def_attrib }| ).
+      ev_key = condense( |{ <obj>-object_id }| ).
       IF ev_type IS NOT INITIAL.
         RETURN.
       ENDIF.
-      UNASSIGN: <type>, <key>.
     ENDLOOP.
   ENDMETHOD.
 
