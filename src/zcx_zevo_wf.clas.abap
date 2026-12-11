@@ -45,7 +45,7 @@ CLASS zcx_zevo_wf DEFINITION
       BEGIN OF selection_unavailable,
         msgid TYPE symsgid VALUE 'ZEVO_WFM',
         msgno TYPE symsgno VALUE '021',
-        attr1 TYPE scx_attrname VALUE '',
+        attr1 TYPE scx_attrname VALUE 'MSGV1',
         attr2 TYPE scx_attrname VALUE '',
         attr3 TYPE scx_attrname VALUE '',
         attr4 TYPE scx_attrname VALUE '',

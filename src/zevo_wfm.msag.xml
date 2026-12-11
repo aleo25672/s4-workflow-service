@@ -132,7 +132,7 @@
      <SPRSL>E</SPRSL>
      <ARBGB>ZEVO_WFM</ARBGB>
      <MSGNR>021</MSGNR>
-     <TEXT>Open work item selection is not available</TEXT>
+     <TEXT>Open work item selection is not available: &amp;1</TEXT>
     </T100>
     <T100>
      <SPRSL>E</SPRSL>

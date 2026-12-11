@@ -1186,84 +1186,160 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD open_worklist.
-    " The list parameter is TABLES WORKLIST on some releases and EXPORTING on others.
-    " Read the interface so a missing name returns selection_unavailable instead of a short dump.
-    SELECT parameter, paramtype, structure
+    " This release does not have a parameter named WORKLIST. Pass every
+    " non-optional parameter from the active interface, then read the result
+    " table whose line contains WI_ID. A bad call returns selection_unavailable.
+    SELECT *
       FROM fupararef
       WHERE funcname = 'SWI_QUERY_WORKITEMS'
         AND r3state = 'A'
       INTO TABLE @DATA(lt_iface).
     IF lt_iface IS INITIAL.
-      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
-    ENDIF.
-    DATA ls_list LIKE LINE OF lt_iface.
-    LOOP AT lt_iface INTO DATA(ls_par) WHERE paramtype = 'E' OR paramtype = 'T'.
-      IF ls_list-parameter IS INITIAL
-         OR ls_par-parameter CS 'WORK'
-         OR ls_par-structure CS 'WIHDR'
-         OR ls_par-structure = 'SWRTWIHDR'.
-        ls_list = ls_par.
-      ENDIF.
-    ENDLOOP.
-    IF ls_list-parameter IS INITIAL OR ls_list-structure IS INITIAL.
-      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+      RAISE EXCEPTION TYPE zcx_zevo_wf
+        EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                  msgv1  = 'SWI_QUERY_WORKITEMS'.
     ENDIF.
 
-    DATA lr_list TYPE REF TO data.
-    TRY.
-        CREATE DATA lr_list TYPE (ls_list-structure).
-      CATCH cx_sy_create_data_error.
-        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
-    ENDTRY.
-    FIELD-SYMBOLS <list> TYPE ANY TABLE.
-    ASSIGN lr_list->* TO <list>.
-    IF sy-subrc <> 0.
-      TRY.
-          CREATE DATA lr_list TYPE STANDARD TABLE OF (ls_list-structure).
-        CATCH cx_sy_create_data_error.
-          RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
-      ENDTRY.
-      ASSIGN lr_list->* TO <list>.
-      IF sy-subrc <> 0.
-        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
-      ENDIF.
-    ENDIF.
-
+    TYPES:
+      BEGIN OF ty_slot,
+        name      TYPE string,
+        paramtype TYPE c LENGTH 1,
+        score     TYPE i,
+        value     TYPE REF TO data,
+      END OF ty_slot.
+    DATA lt_slot TYPE STANDARD TABLE OF ty_slot.
+    DATA lt_parm TYPE abap_func_parmbind_tab.
     DATA lv_langu TYPE sylangu.
     DATA lv_user TYPE syuname.
+    DATA lv_name TYPE string.
+    DATA lv_kind TYPE i.
+    DATA lv_score TYPE i.
+    DATA lv_detail TYPE symsgv.
+    DATA lr_val TYPE REF TO data.
+    FIELD-SYMBOLS <list> TYPE ANY TABLE.
+    FIELD-SYMBOLS <line> TYPE any.
+    FIELD-SYMBOLS <id> TYPE any.
+    FIELD-SYMBOLS <stat> TYPE any.
     lv_langu = sy-langu.
     lv_user = iv_user.
-    DATA lt_parm TYPE abap_func_parmbind_tab.
-    IF line_exists( lt_iface[ parameter = 'LANGUAGE' paramtype = 'I' ] ).
-      INSERT VALUE #( name = 'LANGUAGE' kind = abap_func_exporting value = REF #( lv_langu ) ) INTO TABLE lt_parm.
-    ENDIF.
-    IF line_exists( lt_iface[ parameter = 'USER' paramtype = 'I' ] ).
-      INSERT VALUE #( name = 'USER' kind = abap_func_exporting value = REF #( lv_user ) ) INTO TABLE lt_parm.
-    ENDIF.
-    IF line_exists( lt_iface[ parameter = 'WI_TYPE_FILTER' paramtype = 'I' ] ).
-      INSERT VALUE #( name = 'WI_TYPE_FILTER' kind = abap_func_exporting value = REF #( it_types ) ) INTO TABLE lt_parm.
-    ENDIF.
-    IF line_exists( lt_iface[ parameter = 'WI_STATE_FILTER' paramtype = 'I' ] ).
-      INSERT VALUE #( name = 'WI_STATE_FILTER' kind = abap_func_exporting value = REF #( it_states ) ) INTO TABLE lt_parm.
-    ENDIF.
-    DATA(lv_kind) = abap_func_importing.
-    IF ls_list-paramtype = 'T'.
-      lv_kind = abap_func_tables.
-    ENDIF.
-    INSERT VALUE #( name = ls_list-parameter kind = lv_kind value = lr_list ) INTO TABLE lt_parm.
+
+    LOOP AT lt_iface INTO DATA(ls_par) WHERE paramtype <> 'X'.
+      lv_name = ls_par-parameter.
+      CLEAR: lr_val, lv_kind, lv_score.
+      IF ls_par-paramtype = 'I' AND lv_name = 'LANGUAGE'.
+        GET REFERENCE OF lv_langu INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND lv_name = 'USER'.
+        GET REFERENCE OF lv_user INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND lv_name = 'WI_TYPE_FILTER'.
+        GET REFERENCE OF it_types INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-paramtype = 'I' AND lv_name = 'WI_STATE_FILTER'.
+        GET REFERENCE OF it_states INTO lr_val.
+        lv_kind = abap_func_exporting.
+      ELSEIF ls_par-structure IS INITIAL.
+        IF ls_par-optional = 'X'.
+          CONTINUE.
+        ENDIF.
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                    msgv1  = lv_name.
+      ELSEIF ls_par-paramtype = 'I' AND ls_par-optional = 'X'.
+        CONTINUE.
+      ELSE.
+        TRY.
+            IF ls_par-paramtype = 'T'.
+              CREATE DATA lr_val TYPE STANDARD TABLE OF (ls_par-structure).
+            ELSE.
+              CREATE DATA lr_val TYPE (ls_par-structure).
+            ENDIF.
+          CATCH cx_sy_create_data_error.
+            TRY.
+                CREATE DATA lr_val TYPE (ls_par-structure).
+              CATCH cx_sy_create_data_error.
+                RAISE EXCEPTION TYPE zcx_zevo_wf
+                  EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                            msgv1  = lv_name.
+            ENDTRY.
+        ENDTRY.
+        IF ls_par-paramtype = 'T'.
+          lv_kind = abap_func_tables.
+        ELSEIF ls_par-paramtype = 'C'.
+          lv_kind = abap_func_changing.
+        ELSEIF ls_par-paramtype = 'E'.
+          lv_kind = abap_func_importing.
+        ELSE.
+          lv_kind = abap_func_exporting.
+        ENDIF.
+        IF lv_name CS 'WORK' OR ls_par-structure CS 'WIHDR' OR ls_par-structure = 'SWRTWIHDR'.
+          lv_score = 2.
+        ENDIF.
+      ENDIF.
+      IF lr_val IS NOT BOUND.
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                    msgv1  = lv_name.
+      ENDIF.
+      INSERT VALUE #( name = lv_name kind = lv_kind value = lr_val ) INTO TABLE lt_parm.
+      IF ls_par-paramtype = 'E' OR ls_par-paramtype = 'T' OR ls_par-paramtype = 'C'.
+        APPEND VALUE #( name = lv_name paramtype = ls_par-paramtype score = lv_score value = lr_val ) TO lt_slot.
+      ENDIF.
+    ENDLOOP.
 
     TRY.
         CALL FUNCTION 'SWI_QUERY_WORKITEMS' PARAMETER-TABLE lt_parm.
-      CATCH cx_sy_dyn_call_error.
-        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+      CATCH cx_root INTO DATA(lx_call).
+        IF lx_call IS INSTANCE OF cx_sy_dyn_call_parameter_error.
+          lv_detail = CAST cx_sy_dyn_call_parameter_error( lx_call )->parameter.
+        ENDIF.
+        IF lv_detail IS INITIAL.
+          lv_detail = lx_call->get_text( ).
+        ENDIF.
+        RAISE EXCEPTION TYPE zcx_zevo_wf
+          EXPORTING textid   = zcx_zevo_wf=>selection_unavailable
+                    previous = lx_call
+                    msgv1    = lv_detail.
     ENDTRY.
 
-    LOOP AT <list> ASSIGNING FIELD-SYMBOL(<row>).
-      ASSIGN COMPONENT 'WI_ID' OF STRUCTURE <row> TO FIELD-SYMBOL(<id>).
+    DATA lr_best TYPE REF TO data.
+    DATA lv_best TYPE i VALUE -1.
+    DATA lv_rows TYPE i.
+    LOOP AT lt_slot INTO DATA(ls_slot).
+      ASSIGN ls_slot-value->* TO <list>.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      CREATE DATA lr_val LIKE LINE OF <list>.
+      ASSIGN lr_val->* TO <line>.
+      ASSIGN COMPONENT 'WI_ID' OF STRUCTURE <line> TO <id>.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      lv_rows = lines( <list> ).
+      lv_score = ls_slot-score.
+      IF lv_rows > 0.
+        lv_score = lv_score + 10.
+      ENDIF.
+      IF lv_score > lv_best.
+        lv_best = lv_score.
+        lr_best = ls_slot-value.
+      ENDIF.
+    ENDLOOP.
+    IF lr_best IS NOT BOUND.
+      RAISE EXCEPTION TYPE zcx_zevo_wf
+        EXPORTING textid = zcx_zevo_wf=>selection_unavailable
+                  msgv1  = 'WI_ID'.
+    ENDIF.
+    ASSIGN lr_best->* TO <list>.
+
+    LOOP AT <list> ASSIGNING <line>.
+      UNASSIGN <stat>.
+      ASSIGN COMPONENT 'WI_ID' OF STRUCTURE <line> TO <id>.
       IF sy-subrc <> 0 OR <id> IS INITIAL.
         CONTINUE.
       ENDIF.
-      ASSIGN COMPONENT 'WI_STAT' OF STRUCTURE <row> TO FIELD-SYMBOL(<stat>).
+      ASSIGN COMPONENT 'WI_STAT' OF STRUCTURE <line> TO <stat>.
       APPEND VALUE ty_open_wi(
         wi_id = <id>
         wi_stat = COND #( WHEN <stat> IS ASSIGNED THEN <stat> ) ) TO rt_open.
