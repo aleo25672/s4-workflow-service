@@ -158,7 +158,12 @@ CLASS zevo_cl_wf_runtime DEFINITION
       END OF ty_count,
       tt_wiid TYPE HASHED TABLE OF sww_wiid WITH UNIQUE KEY table_line,
       tt_definition TYPE STANDARD TABLE OF zevo_ce_wf_definition WITH EMPTY KEY,
-      tt_workitem TYPE STANDARD TABLE OF zevo_ce_workitem WITH EMPTY KEY.
+      tt_workitem TYPE STANDARD TABLE OF zevo_ce_workitem WITH EMPTY KEY,
+      BEGIN OF ty_open_wi,
+        wi_id   TYPE sww_wiid,
+        wi_stat TYPE swwwihead-wi_stat,
+      END OF ty_open_wi,
+      tt_open_wi TYPE STANDARD TABLE OF ty_open_wi WITH EMPTY KEY.
 
     CONSTANTS:
       c_max_top   TYPE i VALUE 100,
@@ -308,6 +313,13 @@ CLASS zevo_cl_wf_runtime DEFINITION
         iv_power  TYPE abap_bool
         it_states TYPE swfartwista
       RETURNING VALUE(rt_rows) TYPE tt_workitem
+      RAISING zcx_zevo_wf.
+    CLASS-METHODS open_worklist
+      IMPORTING
+        iv_user   TYPE syuname
+        it_types  TYPE swfartwitp
+        it_states TYPE swfartwista
+      RETURNING VALUE(rt_open) TYPE tt_open_wi
       RAISING zcx_zevo_wf.
     CLASS-METHODS fill_decisions
       CHANGING ct_rows TYPE tt_workitem.
@@ -1038,21 +1050,12 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
 
     DATA lt_type TYPE swfartwitp.
     DATA lt_state TYPE swfartwista.
-    " This system returns WORKLIST as EXPORTING, type SWRTWIHDR. Do not read SWWWIHEAD instead.
-    DATA lt_open TYPE swrtwihdr.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'READY' ) TO lt_state.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'SELECTED' ) TO lt_state.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'STARTED' ) TO lt_state.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'ERROR' ) TO lt_state.
-    CALL FUNCTION 'SWI_QUERY_WORKITEMS'
-      EXPORTING
-        language = sy-langu
-        user = space
-        wi_type_filter = lt_type
-        wi_state_filter = lt_state
-      IMPORTING
-        worklist = lt_open.
+    DATA(lt_open) = open_worklist( iv_user = space it_types = lt_type it_states = lt_state ).
     LOOP AT lt_open INTO DATA(ls_open).
       lv_wf = workflow_of( ls_open-wi_id ).
       IF lv_wf IS INITIAL.
@@ -1182,20 +1185,98 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
+  METHOD open_worklist.
+    " The list parameter is TABLES WORKLIST on some releases and EXPORTING on others.
+    " Read the interface so a missing name returns selection_unavailable instead of a short dump.
+    SELECT parameter, paramtype, structure
+      FROM fupararef
+      WHERE funcname = 'SWI_QUERY_WORKITEMS'
+        AND r3state = 'A'
+      INTO TABLE @DATA(lt_iface).
+    IF lt_iface IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+    ENDIF.
+    DATA ls_list LIKE LINE OF lt_iface.
+    LOOP AT lt_iface INTO DATA(ls_par) WHERE paramtype = 'E' OR paramtype = 'T'.
+      IF ls_list-parameter IS INITIAL
+         OR ls_par-parameter CS 'WORK'
+         OR ls_par-structure CS 'WIHDR'
+         OR ls_par-structure = 'SWRTWIHDR'.
+        ls_list = ls_par.
+      ENDIF.
+    ENDLOOP.
+    IF ls_list-parameter IS INITIAL OR ls_list-structure IS INITIAL.
+      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+    ENDIF.
+
+    DATA lr_list TYPE REF TO data.
+    TRY.
+        CREATE DATA lr_list TYPE (ls_list-structure).
+      CATCH cx_sy_create_data_error.
+        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+    ENDTRY.
+    FIELD-SYMBOLS <list> TYPE ANY TABLE.
+    ASSIGN lr_list->* TO <list>.
+    IF sy-subrc <> 0.
+      TRY.
+          CREATE DATA lr_list TYPE STANDARD TABLE OF (ls_list-structure).
+        CATCH cx_sy_create_data_error.
+          RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+      ENDTRY.
+      ASSIGN lr_list->* TO <list>.
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+      ENDIF.
+    ENDIF.
+
+    DATA lv_langu TYPE sylangu.
+    DATA lv_user TYPE syuname.
+    lv_langu = sy-langu.
+    lv_user = iv_user.
+    DATA lt_parm TYPE abap_func_parmbind_tab.
+    IF line_exists( lt_iface[ parameter = 'LANGUAGE' paramtype = 'I' ] ).
+      INSERT VALUE #( name = 'LANGUAGE' kind = abap_func_exporting value = REF #( lv_langu ) ) INTO TABLE lt_parm.
+    ENDIF.
+    IF line_exists( lt_iface[ parameter = 'USER' paramtype = 'I' ] ).
+      INSERT VALUE #( name = 'USER' kind = abap_func_exporting value = REF #( lv_user ) ) INTO TABLE lt_parm.
+    ENDIF.
+    IF line_exists( lt_iface[ parameter = 'WI_TYPE_FILTER' paramtype = 'I' ] ).
+      INSERT VALUE #( name = 'WI_TYPE_FILTER' kind = abap_func_exporting value = REF #( it_types ) ) INTO TABLE lt_parm.
+    ENDIF.
+    IF line_exists( lt_iface[ parameter = 'WI_STATE_FILTER' paramtype = 'I' ] ).
+      INSERT VALUE #( name = 'WI_STATE_FILTER' kind = abap_func_exporting value = REF #( it_states ) ) INTO TABLE lt_parm.
+    ENDIF.
+    DATA(lv_kind) = abap_func_importing.
+    IF ls_list-paramtype = 'T'.
+      lv_kind = abap_func_tables.
+    ENDIF.
+    INSERT VALUE #( name = ls_list-parameter kind = lv_kind value = lr_list ) INTO TABLE lt_parm.
+
+    TRY.
+        CALL FUNCTION 'SWI_QUERY_WORKITEMS' PARAMETER-TABLE lt_parm.
+      CATCH cx_sy_dyn_call_error.
+        RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
+    ENDTRY.
+
+    LOOP AT <list> ASSIGNING FIELD-SYMBOL(<row>).
+      ASSIGN COMPONENT 'WI_ID' OF STRUCTURE <row> TO FIELD-SYMBOL(<id>).
+      IF sy-subrc <> 0 OR <id> IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      ASSIGN COMPONENT 'WI_STAT' OF STRUCTURE <row> TO FIELD-SYMBOL(<stat>).
+      APPEND VALUE ty_open_wi(
+        wi_id = <id>
+        wi_stat = COND #( WHEN <stat> IS ASSIGNED THEN <stat> ) ) TO rt_open.
+      UNASSIGN <stat>.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD workitems.
     DATA lt_id TYPE STANDARD TABLE OF sww_wiid.
     DATA lt_type TYPE swfartwitp.
-    DATA lt_open TYPE swrtwihdr.
     DATA(lv_user) = COND syuname( WHEN iv_power = abap_true THEN space ELSE sy-uname ).
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
-    CALL FUNCTION 'SWI_QUERY_WORKITEMS'
-      EXPORTING
-        language = sy-langu
-        user = lv_user
-        wi_type_filter = lt_type
-        wi_state_filter = it_states
-      IMPORTING
-        worklist = lt_open.
+    DATA(lt_open) = open_worklist( iv_user = lv_user it_types = lt_type it_states = it_states ).
     LOOP AT lt_open INTO DATA(ls_open).
       APPEND ls_open-wi_id TO lt_id.
     ENDLOOP.
