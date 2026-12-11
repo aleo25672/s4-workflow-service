@@ -1411,41 +1411,20 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       IF can_see( lv_id ) = abap_false.
         CONTINUE.
       ENDIF.
-      DATA lt_att TYPE STANDARD TABLE OF swr_attachment.
+      DATA lt_att TYPE STANDARD TABLE OF swr_object.
       DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
       CALL FUNCTION 'SAP_WAPI_GET_ATTACHMENTS'
         EXPORTING workitem_id = lv_id
         TABLES attachments = lt_att message_lines = lt_msg
         EXCEPTIONS OTHERS = 1.
       LOOP AT lt_att ASSIGNING FIELD-SYMBOL(<att>).
-        ASSIGN COMPONENT 'ATT_ID' OF STRUCTURE <att> TO FIELD-SYMBOL(<id>).
-        IF sy-subrc <> 0.
-          ASSIGN COMPONENT 'ATTACHMENT_ID' OF STRUCTURE <att> TO <id>.
-        ENDIF.
-        IF <id> IS NOT ASSIGNED.
+        IF <att>-object_id IS INITIAL.
           CONTINUE.
-        ENDIF.
-        ASSIGN COMPONENT 'FILE_NAME' OF STRUCTURE <att> TO FIELD-SYMBOL(<file>).
-        ASSIGN COMPONENT 'FILE_TYPE' OF STRUCTURE <att> TO FIELD-SYMBOL(<mime>).
-        ASSIGN COMPONENT 'CREATED_BY' OF STRUCTURE <att> TO FIELD-SYMBOL(<by>).
-        DATA lv_date TYPE dats.
-        DATA lv_time TYPE t.
-        ASSIGN COMPONENT 'CREATION_DATE' OF STRUCTURE <att> TO FIELD-SYMBOL(<date>).
-        ASSIGN COMPONENT 'CREATION_TIME' OF STRUCTURE <att> TO FIELD-SYMBOL(<time>).
-        IF <date> IS ASSIGNED.
-          lv_date = <date>.
-        ENDIF.
-        IF <time> IS ASSIGNED.
-          lv_time = <time>.
         ENDIF.
         APPEND VALUE zevo_ce_wi_attachment(
           workitemid = lv_id
-          attachmentid = condense( |{ <id> }| )
-          filename = COND #( WHEN <file> IS ASSIGNED THEN |{ <file> }| )
-          mimetype = COND #( WHEN <mime> IS ASSIGNED THEN |{ <mime> }| )
-          createdby = COND #( WHEN <by> IS ASSIGNED THEN |{ <by> }| )
-          createdat = as_stamp( iv_date = lv_date iv_time = lv_time ) ) TO lt_rows.
-        UNASSIGN: <id>, <file>, <mime>, <by>, <date>, <time>.
+          attachmentid = condense( |{ <att>-object_id }| )
+          filename = condense( |{ <att>-def_attrib }| ) ) TO lt_rows.
       ENDLOOP.
     ENDLOOP.
     apply_query(
