@@ -1699,10 +1699,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     ENDLOOP.
 
     TRY.
-        CALL FUNCTION 'SAP_WAPI_SUBSTITUTES_GET'
-          PARAMETER-TABLE lt_parm
-          EXCEPTIONS
-            OTHERS = 1.
+        CALL FUNCTION 'SAP_WAPI_SUBSTITUTES_GET' PARAMETER-TABLE lt_parm.
       CATCH cx_root INTO DATA(lx_call).
         IF lx_call IS INSTANCE OF cx_sy_dyn_call_parameter_error.
           lv_detail = CONV symsgv( CAST cx_sy_dyn_call_parameter_error( lx_call )->parameter ).
@@ -1715,11 +1712,6 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
                     previous = lx_call
                     msgv1    = lv_detail.
     ENDTRY.
-    IF sy-subrc <> 0.
-      RAISE EXCEPTION TYPE zcx_zevo_wf
-        EXPORTING textid = zcx_zevo_wf=>selection_unavailable
-                  msgv1  = 'SAP_WAPI_SUBSTITUTES_GET'.
-    ENDIF.
 
     DATA lr_subs TYPE REF TO data.
     READ TABLE lt_slot INTO DATA(ls_slot) WITH KEY name = 'SUBSTITUTES'.
