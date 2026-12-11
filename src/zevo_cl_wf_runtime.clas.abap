@@ -1108,24 +1108,9 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD agent_of.
-    DATA lt_ids TYPE swrtwiid.
-    DATA lt_agents TYPE swrtwiagent.
-    APPEND iv_wiid TO lt_ids.
-    CALL FUNCTION 'SAP_WAPI_GET_WI_AGENTS'
-      EXPORTING workitems = lt_ids
-      IMPORTING wi_agents = lt_agents
-      EXCEPTIONS OTHERS = 1.
-    IF sy-subrc <> 0.
-      RETURN.
-    ENDIF.
-    LOOP AT lt_agents INTO DATA(ls_agent) WHERE user IS NOT INITIAL AND is_substitute = abap_false.
-      rv_user = ls_agent-user.
-      RETURN.
-    ENDLOOP.
-    LOOP AT lt_agents INTO ls_agent WHERE user IS NOT INITIAL.
-      rv_user = ls_agent-user.
-      RETURN.
-    ENDLOOP.
+    " SAP_WAPI_GET_WI_AGENTS loads personnel process objects and asserts in CL_POBJ_LEVEL on this system.
+    DATA(ls_head) = header_of( iv_wiid ).
+    rv_user = ls_head-wi_aagent.
   ENDMETHOD.
 
   METHOD json_escape.
