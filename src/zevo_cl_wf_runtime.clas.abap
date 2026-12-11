@@ -1552,25 +1552,30 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
       RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>wiid_required.
     ENDIF.
     DATA lt_rows TYPE STANDARD TABLE OF zevo_ce_wi_attachment.
+    TYPES:
+      BEGIN OF ty_att,
+        typeid TYPE sww_wi2obj-typeid,
+        instid TYPE sww_wi2obj-instid,
+      END OF ty_att.
+    DATA lt_att TYPE STANDARD TABLE OF ty_att.
+    DATA ls_att TYPE ty_att.
     LOOP AT ls_wi-range INTO DATA(ls_range).
       DATA(lv_id) = as_wiid( ls_range-low ).
       IF can_see( lv_id ) = abap_false.
         CONTINUE.
       ENDIF.
-      DATA lt_att TYPE STANDARD TABLE OF swr_object.
-      DATA lt_msg TYPE STANDARD TABLE OF swr_messag.
-      CALL FUNCTION 'SAP_WAPI_GET_ATTACHMENTS'
-        EXPORTING workitem_id = lv_id
-        TABLES attachments = lt_att message_lines = lt_msg
-        EXCEPTIONS OTHERS = 1.
-      LOOP AT lt_att ASSIGNING FIELD-SYMBOL(<att>).
-        IF <att>-object_id IS INITIAL.
-          CONTINUE.
-        ENDIF.
+      CLEAR lt_att.
+      SELECT typeid, instid
+        FROM sww_wi2obj
+        WHERE wi_id = @lv_id
+          AND wi_reltype = '03'
+          AND removed = @abap_false
+        INTO CORRESPONDING FIELDS OF TABLE @lt_att.
+      LOOP AT lt_att INTO ls_att WHERE instid IS NOT INITIAL.
         APPEND VALUE zevo_ce_wi_attachment(
           workitemid = lv_id
-          attachmentid = condense( |{ <att>-object_id }| )
-          filename = condense( |{ <att>-def_attrib }| ) ) TO lt_rows.
+          attachmentid = condense( |{ ls_att-instid }| )
+          filename = condense( |{ ls_att-typeid }| ) ) TO lt_rows.
       ENDLOOP.
     ENDLOOP.
     apply_query(
