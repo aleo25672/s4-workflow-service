@@ -1038,10 +1038,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
 
     DATA lt_type TYPE swfartwitp.
     DATA lt_state TYPE swfartwista.
-    " TABLES worklist STRUCTURE swr_wihdr is the usual signature.
-    " If the target exports table type swrtwihdr, switch this to IMPORTING.
-    " Do not replace the call with a SELECT on swwwihead.
-    DATA lt_open TYPE STANDARD TABLE OF swr_wihdr.
+    " This system returns WORKLIST as EXPORTING, type SWRTWIHDR. Do not read SWWWIHEAD instead.
+    DATA lt_open TYPE swrtwihdr.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'READY' ) TO lt_state.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'SELECTED' ) TO lt_state.
@@ -1053,13 +1051,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         user = space
         wi_type_filter = lt_type
         wi_state_filter = lt_state
-      TABLES
-        worklist = lt_open
-      EXCEPTIONS
-        OTHERS = 1.
-    IF sy-subrc <> 0.
-      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
-    ENDIF.
+      IMPORTING
+        worklist = lt_open.
     LOOP AT lt_open INTO DATA(ls_open).
       lv_wf = workflow_of( ls_open-wi_id ).
       IF lv_wf IS INITIAL.
@@ -1192,7 +1185,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
   METHOD workitems.
     DATA lt_id TYPE STANDARD TABLE OF sww_wiid.
     DATA lt_type TYPE swfartwitp.
-    DATA lt_open TYPE STANDARD TABLE OF swr_wihdr.
+    DATA lt_open TYPE swrtwihdr.
     DATA(lv_user) = COND syuname( WHEN iv_power = abap_true THEN space ELSE sy-uname ).
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'W' ) TO lt_type.
     CALL FUNCTION 'SWI_QUERY_WORKITEMS'
@@ -1201,13 +1194,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
         user = lv_user
         wi_type_filter = lt_type
         wi_state_filter = it_states
-      TABLES
-        worklist = lt_open
-      EXCEPTIONS
-        OTHERS = 1.
-    IF sy-subrc <> 0.
-      RAISE EXCEPTION TYPE zcx_zevo_wf EXPORTING textid = zcx_zevo_wf=>selection_unavailable.
-    ENDIF.
+      IMPORTING
+        worklist = lt_open.
     LOOP AT lt_open INTO DATA(ls_open).
       APPEND ls_open-wi_id TO lt_id.
     ENDLOOP.
