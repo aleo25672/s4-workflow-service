@@ -1055,7 +1055,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'SELECTED' ) TO lt_state.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'STARTED' ) TO lt_state.
     APPEND VALUE #( sign = 'I' option = 'EQ' low = 'ERROR' ) TO lt_state.
-    DATA(lt_open) = open_worklist( iv_user = space it_types = lt_type it_states = lt_state ).
+    DATA(lt_open) = open_worklist( iv_user = VALUE syuname( ) it_types = lt_type it_states = lt_state ).
     LOOP AT lt_open INTO DATA(ls_open).
       lv_wf = workflow_of( ls_open-wi_id ).
       IF lv_wf IS INITIAL.
@@ -1212,6 +1212,7 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     DATA lv_langu TYPE sylangu.
     DATA lv_user TYPE syuname.
     DATA lv_name TYPE fupararef-parameter.
+    DATA lv_parm TYPE abap_parmname.
     DATA lv_kind LIKE abap_func_exporting.
     DATA lv_score TYPE i.
     DATA lv_detail TYPE symsgv.
@@ -1284,7 +1285,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
           EXPORTING textid = zcx_zevo_wf=>selection_unavailable
                     msgv1  = lv_detail.
       ENDIF.
-      INSERT VALUE #( name = lv_name kind = lv_kind value = lr_val ) INTO TABLE lt_parm.
+      lv_parm = lv_name.
+      INSERT VALUE #( name = lv_parm kind = lv_kind value = lr_val ) INTO TABLE lt_parm.
       IF ls_par-paramtype = 'E' OR ls_par-paramtype = 'T' OR ls_par-paramtype = 'C'.
         APPEND VALUE #( name = lv_name paramtype = ls_par-paramtype score = lv_score value = lr_val ) TO lt_slot.
       ENDIF.
@@ -1308,6 +1310,8 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
     DATA lr_best TYPE REF TO data.
     DATA lv_best TYPE i VALUE -1.
     DATA lv_rows TYPE i.
+    DATA lv_id TYPE sww_wiid.
+    DATA lv_stat TYPE swwwihead-wi_stat.
     LOOP AT lt_slot INTO DATA(ls_slot).
       ASSIGN ls_slot-value->* TO <list>.
       IF sy-subrc <> 0.
@@ -1338,15 +1342,17 @@ CLASS zevo_cl_wf_runtime IMPLEMENTATION.
 
     LOOP AT <list> ASSIGNING <line>.
       UNASSIGN <stat>.
+      CLEAR: lv_id, lv_stat.
       ASSIGN COMPONENT 'WI_ID' OF STRUCTURE <line> TO <id>.
       IF sy-subrc <> 0 OR <id> IS INITIAL.
         CONTINUE.
       ENDIF.
+      lv_id = <id>.
       ASSIGN COMPONENT 'WI_STAT' OF STRUCTURE <line> TO <stat>.
-      APPEND VALUE ty_open_wi(
-        wi_id = <id>
-        wi_stat = COND #( WHEN <stat> IS ASSIGNED THEN <stat> ) ) TO rt_open.
-      UNASSIGN <stat>.
+      IF <stat> IS ASSIGNED.
+        lv_stat = <stat>.
+      ENDIF.
+      APPEND VALUE ty_open_wi( wi_id = lv_id wi_stat = lv_stat ) TO rt_open.
     ENDLOOP.
   ENDMETHOD.
 
